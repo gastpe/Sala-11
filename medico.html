@@ -5146,7 +5146,7 @@ const RECETA_CSS = `
 .rcMedS div{margin-bottom:1mm}
 .rcPie{display:flex;justify-content:space-between;font-size:9.5pt;padding-bottom:6mm}
 .rcBar{background:#000;color:#fff;font-size:6.5pt;text-align:center;padding:2mm 0}
-.rcTick{position:absolute;border:0 solid #999}
+.rcCorte{position:absolute;border:0 dashed #c4c4c4}
 `;
 function recetaItemHTML(it){
   const d = recEsc(it.d||'');
@@ -5199,10 +5199,8 @@ function recetasHojasHTML(recetas){
     const grupo = recetas.slice(i,i+4);
     while(grupo.length<4) grupo.push(null);
     hojas.push('<div class="rcHoja">' + grupo.map(recetaCeldaHTML).join('') +
-      '<div class="rcTick" style="left:105mm;top:0;height:4mm;border-left-width:.2mm"></div>' +
-      '<div class="rcTick" style="left:105mm;bottom:0;height:4mm;border-left-width:.2mm"></div>' +
-      '<div class="rcTick" style="top:148.5mm;left:0;width:4mm;border-top-width:.2mm"></div>' +
-      '<div class="rcTick" style="top:148.5mm;right:0;width:4mm;border-top-width:.2mm"></div></div>');
+      '<div class="rcCorte" style="left:105mm;top:0;bottom:0;border-left-width:.3mm"></div>' +
+      '<div class="rcCorte" style="top:148.5mm;left:0;right:0;border-top-width:.3mm"></div></div>');
   }
   return hojas.join('');
 }
@@ -5247,8 +5245,14 @@ const REC_NUM_PALABRA = {una:1,un:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6};
 const REC_UNIDADES = [
   [/^comp|^tab/, 'comprimido', 'comprimidos'], [/^c[aá]ps/, 'cápsula', 'cápsulas'], [/^amp/, 'ampolla', 'ampollas'],
   [/^sobre/, 'sobre', 'sobres'], [/^gota/, 'gota', 'gotas'], [/^parche/, 'parche', 'parches'],
-  [/^frasco/, 'frasco', 'frascos'], [/^jeringa/, 'jeringa', 'jeringas'], [/^unidad/, 'unidad', 'unidades'], [/^puff|^disparo|^inhalaci/, 'inhalación', 'inhalaciones']
+  [/^frasco/, 'frasco', 'frascos'], [/^jeringa/, 'jeringa', 'jeringas'], [/^unidad/, 'unidad', 'unidades'], [/^inhalador/, 'inhalador', 'inhaladores'], [/^puff|^disparo|^inhalaci/, 'inhalación', 'inhalaciones']
 ];
+function recetaUnidadPorVia(t){
+  if(/\binh\b|inhalat|nebuliz/.test(t)) return REC_UNIDADES.find(x=>x[1]==='inhalador');
+  if(/\b(iv|ev|sc|im)\b|\b[ie]\.?v\.?\b|\bs\.?c\.?\b|\bi\.?m\.?\b|endoven|subcut|intramus/.test(t)) return REC_UNIDADES.find(x=>x[1]==='ampolla');
+  if(/\bvo\b|\bv\.o\.?|\bv\/o\b|\boral\b/.test(t)) return REC_UNIDADES.find(x=>x[1]==='comprimido');
+  return null;
+}
 function recetaCalcPorDia(poso){
   const t = String(poso||'').toLowerCase().replace(/\s+/g,' ').trim();
   if(!t) return null;
@@ -5264,7 +5268,7 @@ function recetaCalcPorDia(poso){
   if(!tomas) return null;
   // unidades por toma
   let porToma = 1, supuesta = true, unidad = null;
-  const re = /(\d+(?:[.,]\d+)?\/\d+|\d+(?:[.,]\d+)?|media|medio|½)\s*(comp\w*|tab\w*|c[aá]ps\w*|amp\w*|sobres?|gotas?|parches?|frascos?|jeringas?|unidades?|puffs?|disparos?|inhalaci\w*)/;
+  const re = /(\d+(?:[.,]\d+)?\/\d+|\d+(?:[.,]\d+)?|media|medio|½)\s*(comp\w*|tab\w*|c[aá]ps\w*|amp\w*|sobres?|gotas?|parches?|frascos?|jeringas?|unidades?|inhaladores?|puffs?|disparos?|inhalaci\w*)/;
   if((m = re.exec(t))){
     let q = m[1];
     if(q==='media'||q==='medio'||q==='½') porToma = 0.5;
@@ -5275,6 +5279,11 @@ function recetaCalcPorDia(poso){
   } else {
     const mu = /\b(comp\w*|tab\w*|c[aá]ps\w*|amp\w*|sobres?|gotas?|parches?)/.exec(t);
     if(mu){ const u = REC_UNIDADES.find(x=>x[0].test(mu[1])); if(u) unidad = u; }
+  }
+  // Sin unidad escrita: la vía de administración decide (VO = comprimido; IV/EV/SC/IM = ampolla; INH = inhalador)
+  if(!unidad){
+    const via = recetaUnidadPorVia(t);
+    if(via) unidad = via;
   }
   const n = Math.ceil(Math.round(porToma * tomas * 100) / 100);
   if(!(n>0)) return null;
