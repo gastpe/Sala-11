@@ -161,6 +161,7 @@
         <div class="stat"><div class="n">20</div><div class="l">Dotación</div></div>
       </div>
       <button class="btn ghost" style="width:auto; margin-top:14px;" onclick="openParte()">🖨️ Imprimir mapa y ocupación</button>
+      <button class="btn ghost" style="width:auto; margin-top:14px; margin-left:8px;" onclick="openRecetasEnf()">💊 Recetas<span id="recEnfBadge"></span></button>
     </div>
   </header>
 
@@ -186,6 +187,18 @@
       <div class="corridor">PASILLO</div>
       <div class="wing" id="wingRight"></div>
     </div>
+  </div>
+</div>
+
+<!-- Modal Recetas -->
+<div class="overlay" id="recEnfOverlay">
+  <div class="modal" style="max-width:640px;">
+    <button class="close-x" onclick="closeRecetasEnf()">✕</button>
+    <h2>Recetas</h2>
+    <p class="sub-h">Recetas cargadas por los médicos y por enfermería. Tildá las que quieras imprimir: salen 4 por hoja A4.</p>
+    <div id="recEnfForm" style="margin-bottom:14px;"></div>
+    <div id="recEnfLista"></div>
+    <div id="recEnfPreview" style="margin-top:14px;"></div>
   </div>
 </div>
 
@@ -797,11 +810,402 @@ async function saveState(){
   }
 }
 
+
+/* ======================= RECETAS (módulo compartido médico/enfermería) ======================= */
+const RECETA_ESCUDO = 'data:image/png;base64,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';
+const RECETA_MAX_RENGLONES = 6;
+function recEsc(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function recFechaAR(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));
+  return m ? (m[3]+'/'+m[2]+'/'+m[1]) : recEsc(iso||'');
+}
+const RECETA_CSS = `
+.rcHoja{width:210mm;height:297mm;position:relative;display:grid;grid-template-columns:105mm 105mm;grid-template-rows:148.5mm 148.5mm;background:#fff;color:#000;font-family:Arial,"Liberation Sans",Helvetica,sans-serif;page-break-after:always;break-after:page;overflow:hidden}
+.rcHoja:last-child{page-break-after:auto;break-after:auto}
+.rcHoja *{box-sizing:border-box}
+.rcCell{display:flex;flex-direction:column;padding:0 5mm 5mm;height:148.5mm;overflow:hidden}
+.rcRec{flex:1;display:flex;flex-direction:column;padding:8mm 4mm 0;min-height:0}
+.rcTop{position:relative;display:flex;align-items:center;justify-content:center;height:15mm}
+.rcTop img{position:absolute;left:0;top:0;height:15mm;width:auto}
+.rcTop h1{margin:0;text-align:center;font-size:16pt;font-weight:700;letter-spacing:.5mm}
+.rcSub{text-align:center;font-weight:700;font-size:9pt;margin-top:2.5mm}
+.rcDat{margin-top:6mm;font-size:9.5pt;line-height:1.8}
+.rcDat span{margin-right:7mm}
+.rcDat .n{display:block}
+.rcSep{border-top:0.25mm solid #000;margin:3mm 0 0}
+.rcRp{display:block;margin-top:3mm;flex:1;min-height:0;overflow:hidden}
+.rcRp i{font-family:"Times New Roman","Liberation Serif",serif;font-size:15pt;line-height:1;font-weight:700}
+.rcMed{font-size:9.5pt;line-height:1.35;margin-top:2.5mm;padding-left:4mm}
+.rcMed div{margin-bottom:1.6mm}
+.rcMedS{font-size:8.5pt;line-height:1.25}
+.rcMedS div{margin-bottom:1mm}
+.rcPie{display:flex;justify-content:space-between;font-size:9.5pt;padding-bottom:6mm}
+.rcBar{background:#000;color:#fff;font-size:6.5pt;text-align:center;padding:2mm 0}
+.rcTick{position:absolute;border:0 solid #999}
+`;
+function recetaItemHTML(it){
+  const d = recEsc(it.d||'');
+  const p = recEsc(it.p||'');
+  const c = recEsc(it.c||'');
+  let l2 = '';
+  if(it.t!=='o' && p) l2 += p;
+  if(c) l2 += (l2 ? ' — ' : '') + '<b>Cant.:</b> ' + c;
+  return '<div>' + d + (l2 ? '<br>' + l2 : '') + '</div>';
+}
+// Nombre largo: el DNI baja a la línea de Sala y Cama, así todas las recetas quedan con la misma altura
+function recetaDatosHTML(r){
+  const largo = (String(r.nombre||'').length + String(r.dni||'').length) > 36;
+  if(largo){
+    return `<div class="rcDat"><div class="n"><b>Paciente:</b> ${recEsc(r.nombre)}</div><div><span><b>DNI:</b> ${recEsc(r.dni)}</span><span><b>Sala:</b> 11</span><b>Cama:</b> ${recEsc(r.cama)}</div></div>`;
+  }
+  return `<div class="rcDat"><div><span><b>Paciente:</b> ${recEsc(r.nombre)}</span><b>DNI:</b> ${recEsc(r.dni)}</div><div><span><b>Sala:</b> 11</span><b>Cama:</b> ${recEsc(r.cama)}</div></div>`;
+}
+// Estima si la medicación entra en el cuerpo de la receta: 0 = entra normal, 1 = entra con letra más chica, 2 = no entra
+function recetaAltoMM(items, charsPorLinea, lineaMM, gapMM){
+  let h = 0;
+  (items||[]).forEach(it=>{
+    const d = Math.max(1, Math.ceil(String(it.d||'').length / charsPorLinea));
+    const p = (it.t!=='o' && it.p) ? String(it.p) : '';
+    const l2 = p + (it.c ? (p ? ' — ' : '') + 'Cant.: ' + it.c : '');
+    h += (d + (l2 ? Math.ceil(l2.length / charsPorLinea) : 0)) * lineaMM + gapMM;
+  });
+  return h;
+}
+function recetaModo(items, nombre){
+  const cap = 62 - (String(nombre||'').length > 46 ? 5 : 0); // un nombre de dos renglones le saca lugar a la medicación
+  if(recetaAltoMM(items, 48, 4.52, 1.6) <= cap) return 0;
+  if(recetaAltoMM(items, 54, 3.75, 1.0) <= cap) return 1;
+  return 2;
+}
+function recetaCeldaHTML(r){
+  if(!r) return '<div class="rcCell"></div>';
+  return `<div class="rcCell"><div class="rcRec">
+<div class="rcTop"><img src="${RECETA_ESCUDO}" alt=""><h1>RECETARIO</h1></div>
+<div class="rcSub">Hospital de Infecciosas Francisco J. Muñiz</div>
+${recetaDatosHTML(r)}
+<div class="rcSep"></div>
+<div class="rcRp"><i>Rp./</i><div class="rcMed${recetaModo(r.items, r.nombre)===1?' rcMedS':''}">${(r.items||[]).map(recetaItemHTML).join('')}</div></div>
+<div class="rcPie"><div><b>Fecha:</b> ${recFechaAR(r.fecha)}</div><div>Firma y Sello</div></div>
+</div><div class="rcBar">Gobierno de la Ciudad Autónoma de Buenos Aires - Salud</div></div>`;
+}
+function recetasHojasHTML(recetas){
+  const hojas = [];
+  for(let i=0;i<recetas.length;i+=4){
+    const grupo = recetas.slice(i,i+4);
+    while(grupo.length<4) grupo.push(null);
+    hojas.push('<div class="rcHoja">' + grupo.map(recetaCeldaHTML).join('') +
+      '<div class="rcTick" style="left:105mm;top:0;height:4mm;border-left-width:.2mm"></div>' +
+      '<div class="rcTick" style="left:105mm;bottom:0;height:4mm;border-left-width:.2mm"></div>' +
+      '<div class="rcTick" style="top:148.5mm;left:0;width:4mm;border-top-width:.2mm"></div>' +
+      '<div class="rcTick" style="top:148.5mm;right:0;width:4mm;border-top-width:.2mm"></div></div>');
+  }
+  return hojas.join('');
+}
+// Imprime en un iframe aparte (así el @page de la hoja de recetas no pisa el de otras impresiones de la app)
+function recetasImprimir(recetas){
+  if(!recetas || !recetas.length) return;
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentDocument;
+  doc.open();
+  doc.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Recetas</title><style>@page{size:A4;margin:0}html,body{margin:0;padding:0}'+RECETA_CSS+'</style></head><body>'+recetasHojasHTML(recetas)+'</body></html>');
+  doc.close();
+  const imprimir = () => {
+    try{ iframe.contentWindow.focus(); iframe.contentWindow.print(); }catch(e){ alert('No se pudo abrir la impresión: ' + e); }
+    setTimeout(()=>{ try{ document.body.removeChild(iframe); }catch(e){} }, 60000);
+  };
+  setTimeout(imprimir, 400); // deja que cargue el escudo
+}
+// Estilos para la vista previa en pantalla (se inyectan una sola vez)
+function recetasInyectarCSS(){
+  if(document.getElementById('recetasCSS')) return;
+  const st = document.createElement('style');
+  st.id = 'recetasCSS';
+  st.textContent = RECETA_CSS + '.rcPreviewWrap{overflow:auto;background:#e9ecee;border-radius:8px;padding:8px}.rcPreviewWrap .rcHoja{box-shadow:0 0 0 1px #bbb;margin:0 auto 10px;transform-origin:top left}';
+  document.head.appendChild(st);
+}
+// Dibuja las hojas en un contenedor, escaladas al ancho disponible
+function recetasPreview(contenedor, recetas){
+  recetasInyectarCSS();
+  contenedor.innerHTML = '<div class="rcPreviewWrap">' + recetasHojasHTML(recetas) + '</div>';
+  const wrap = contenedor.firstChild;
+  const ancho = Math.max(280, wrap.clientWidth - 16);
+  const z = Math.min(1, ancho / 794);
+  wrap.querySelectorAll('.rcHoja').forEach(h=>{
+    h.style.zoom = z;
+  });
+}
+function recetaResumen(r){
+  const n = (r.items||[]).length;
+  const nombres = (r.items||[]).map(i=>i.d).filter(Boolean).join(', ');
+  return nombres || (n + (n===1?' renglón':' renglones'));
+}
+
+/* ---------- Recetas (enfermería) ---------- */
+let recetasEnf = [];
+let recSel = new Set();
+let recVistos = new Set();
+let recEnfBusy = false;
+let recFormAbierto = false;
+let recEditId = null;
+let recEditBase = null;
+let recCama = '';
+let recItems = [];
+let recFechas = [];
+function recHoy(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function recNuevoId(){ return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+async function recetasEnfCargar(){
+  try{
+    const res = await fetch(APPS_SCRIPT_URL + '?tipo=recetas&_=' + Date.now(), {cache:'no-store'});
+    const json = await res.json();
+    if(!json.ok) throw new Error(json.error || 'respuesta sin ok — ¿está publicada la última versión del Apps Script?');
+    recetasEnfAplicar(json.recetas || []);
+    return true;
+  }catch(e){
+    const el = document.getElementById('recEnfLista');
+    if(el) el.innerHTML = '<p class="sub-h" style="color:var(--rot-bd);">No se pudieron cargar las recetas: ' + recEsc(e.message||e) + '</p>';
+    return false;
+  }
+}
+function recetasEnfAplicar(lista){
+  recetasEnf = lista;
+  const ids = new Set(lista.map(r=>r.id));
+  [...recSel].forEach(id=>{ if(!ids.has(id)) recSel.delete(id); });
+  lista.forEach(r=>{ if(!recVistos.has(r.id)){ recVistos.add(r.id); recSel.add(r.id); } });
+  recetasEnfBadge();
+  recetasEnfRender();
+}
+function recetasEnfBadge(){
+  const b = document.getElementById('recEnfBadge');
+  if(b) b.textContent = recetasEnf.length ? ' (' + recetasEnf.length + ')' : '';
+}
+function openRecetasEnf(){
+  recetasInyectarCSS();
+  document.getElementById('recEnfPreview').innerHTML = '';
+  recFormAbierto = false; recEnfResetForm();
+  document.getElementById('recEnfOverlay').classList.add('show');
+  recetasEnfRender();
+  recetasEnfCargar();
+}
+function closeRecetasEnf(){ document.getElementById('recEnfOverlay').classList.remove('show'); }
+function recEnfToggle(id, v){ if(v) recSel.add(id); else recSel.delete(id); recEnfAcciones(); }
+function recEnfSeleccionarTodas(v){
+  recetasEnf.forEach(r=>{ if(v) recSel.add(r.id); else recSel.delete(r.id); });
+  recetasEnfRender();
+}
+function recEnfOrdenadas(){
+  return recetasEnf.slice().sort((a,b)=> (a.fecha<b.fecha?-1:a.fecha>b.fecha?1:0) || a.nombre.localeCompare(b.nombre,'es'));
+}
+function recEnfSeleccionadas(){ return recEnfOrdenadas().filter(r=>recSel.has(r.id)); }
+function recEnfMsg(t, err){ const m = document.getElementById('recEnfMsg'); if(m){ m.textContent = t||''; m.style.color = err ? 'var(--rot-bd)' : 'var(--teal-dark)'; } }
+function recEnfFormMsg(t, err){ const m = document.getElementById('recEnfFormMsg'); if(m){ m.textContent = t||''; m.style.color = err ? 'var(--rot-bd)' : 'var(--teal-dark)'; } }
+
+/* ----- Lista e impresión ----- */
+function recetasEnfRender(){
+  const el = document.getElementById('recEnfLista');
+  if(!el) return;
+  const vis = recEnfOrdenadas();
+  const filas = vis.map(r=>{
+    const propia = r.creadaPor==='enfermeria';
+    return `<div style="display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line);">
+      <input type="checkbox" ${recSel.has(r.id)?'checked':''} onchange="recEnfToggle('${r.id}', this.checked)" style="width:18px; height:18px; flex:none;">
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:14.5px; font-weight:700;">${recEsc(r.nombre)} · Cama ${recEsc(r.cama)}</div>
+        <div style="font-size:13px; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${recFechaAR(r.fecha)} · ${recEsc(recetaResumen(r))}</div>
+      </div>
+      <span style="font-size:12px; font-weight:700; padding:2px 8px; border-radius:6px; white-space:nowrap; ${propia?'background:#E3F0F2; color:var(--teal-dark);':'background:#EDEFF0; color:var(--ink-soft);'}">${propia?'Cargada por enfermería':'Cargada por médicos'}</span>
+      ${propia ? `<button type="button" class="btn ghost" style="width:auto; padding:4px 10px; font-size:13px;" onclick="recEnfEditar('${r.id}')">Editar</button>
+      <button type="button" class="btn ghost" style="width:auto; padding:4px 10px; font-size:13px;" onclick="recEnfBorrar('${r.id}')">Borrar</button>` : ''}
+    </div>`;
+  }).join('');
+  el.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+      <label style="font-size:13.5px; display:flex; gap:6px; align-items:center;"><input type="checkbox" onchange="recEnfSeleccionarTodas(this.checked)" ${vis.length && vis.every(r=>recSel.has(r.id))?'checked':''}> Seleccionar todas</label>
+      <span style="font-size:12.5px; color:var(--ink-soft);">Se borran solas 7 días después de su fecha.</span>
+    </div>
+    <div>${filas || '<p class="sub-h" style="margin:10px 0 0;">No hay recetas por ahora.</p>'}</div>
+    <div id="recEnfAcciones" style="margin-top:14px;"></div>`;
+  recEnfAcciones();
+  recEnfRenderForm();
+}
+function recEnfAcciones(){
+  const acc = document.getElementById('recEnfAcciones');
+  if(!acc) return;
+  const sel = recEnfSeleccionadas();
+  const hojas = Math.ceil(sel.length/4);
+  acc.innerHTML = `<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <button type="button" class="btn" style="width:auto;" onclick="recEnfImprimir()">🖨️ Imprimir ${sel.length||''} ${sel.length===1?'seleccionada':'seleccionadas'}</button>
+      <button type="button" class="btn ghost" style="width:auto;" onclick="recEnfVistaPrevia()">Vista previa</button>
+    </div>
+    <div style="font-size:12.5px; color:var(--ink-soft); margin-top:6px;">${sel.length ? sel.length+' receta'+(sel.length===1?'':'s')+' = '+hojas+' hoja'+(hojas===1?'':'s')+' A4 (4 recetas por hoja).' : 'Tildá las recetas que quieras imprimir.'}</div>
+    <div id="recEnfMsg" style="font-size:13.5px; font-weight:600; margin-top:6px;"></div>`;
+}
+function recEnfImprimir(){
+  const sel = recEnfSeleccionadas();
+  if(!sel.length){ recEnfMsg('Tildá al menos una receta.', true); return; }
+  recetasImprimir(sel);
+}
+function recEnfVistaPrevia(){
+  const sel = recEnfSeleccionadas();
+  const cont = document.getElementById('recEnfPreview');
+  if(!sel.length){ cont.innerHTML=''; recEnfMsg('Tildá al menos una receta.', true); return; }
+  recetasPreview(cont, sel);
+  cont.scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+/* ----- Nueva receta / edición (solo las propias) ----- */
+function recEnfResetForm(){
+  recEditId = null; recEditBase = null;
+  recCama = ''; recItems = [{t:'m',d:'',p:'',c:''}]; recFechas = [recHoy()];
+}
+function recEnfPacientes(){
+  const col = new Intl.Collator('es',{numeric:true});
+  return Object.keys(beds).filter(id=>beds[id].status==='ocupada' && beds[id].patient)
+    .sort(col.compare)
+    .map(id=>({cama:id, nombre:beds[id].patient.nombre||'', dni:String(beds[id].patient.dni||'')}));
+}
+function recEnfAbrirForm(v){ recFormAbierto = v; if(!v) recEnfResetForm(); recEnfRenderForm(); }
+function recEnfRenderForm(){
+  const el = document.getElementById('recEnfForm');
+  if(!el) return;
+  if(!recFormAbierto){
+    el.innerHTML = '<button type="button" class="btn" style="width:auto;" onclick="recEnfAbrirForm(true)">+ Nueva receta</button>';
+    return;
+  }
+  const editando = !!recEditId;
+  const inp = 'width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-family:inherit; font-size:14.5px; color:var(--ink);';
+  let pac;
+  if(editando){
+    pac = `<div style="background:#FFF6DA; border:1px solid #E6CF85; border-radius:8px; padding:8px 12px; font-size:14px; margin-bottom:10px;"><b>Editando receta</b> de ${recEsc(recEditBase.nombre)} (cama ${recEsc(recEditBase.cama)}).</div>`;
+  } else {
+    pac = `<div style="margin-bottom:10px;"><label style="font-size:13px; font-weight:700; display:block; margin-bottom:4px;">Paciente (internados actuales)</label>
+      <select onchange="recEnfSetCama(this.value)" style="${inp}">
+        <option value="">-- Elegir --</option>
+        ${recEnfPacientes().map(p=>`<option value="${recEsc(p.cama)}" ${p.cama===recCama?'selected':''}>Cama ${recEsc(p.cama)} — ${recEsc(p.nombre)}</option>`).join('')}
+      </select>
+      <div style="font-size:13px; color:var(--ink-soft); margin-top:5px;">${recCama && beds[recCama] ? 'DNI '+recEsc(beds[recCama].patient.dni||'—')+' · Sala 11 · Cama '+recEsc(recCama) : 'DNI, Sala y cama se completan solos.'}</div></div>`;
+  }
+  const filas = recItems.map((it,i)=>`
+    <div style="border:1px solid var(--line); border-radius:8px; padding:8px; margin-bottom:7px;">
+      <div style="display:flex; gap:6px; margin-bottom:6px;">
+        <select onchange="recEnfItemTipo(${i},this.value)" style="${inp} width:auto; flex:none;">
+          <option value="m" ${it.t!=='o'?'selected':''}>Medicación</option>
+          <option value="o" ${it.t==='o'?'selected':''}>No farmacológico</option>
+        </select>
+        <input value="${recEsc(it.d)}" oninput="recItems[${i}].d=this.value" placeholder="${it.t==='o'?'Pedido (texto libre)':'Droga y concentración'}" style="${inp} flex:1; min-width:0;">
+        <button type="button" class="btn ghost" style="width:auto; padding:4px 10px; font-size:15px;" onclick="recEnfQuitarItem(${i})" aria-label="Quitar renglón">✕</button>
+      </div>
+      <div style="display:flex; gap:6px;">
+        ${it.t==='o' ? '' : `<input value="${recEsc(it.p)}" oninput="recItems[${i}].p=this.value" placeholder="Posología (ej: 1 comp. cada 12 hs)" style="${inp} flex:2; min-width:0;">`}
+        <input value="${recEsc(it.c)}" oninput="recItems[${i}].c=this.value" placeholder="Cantidad (ej: 60 comprimidos)" style="${inp} flex:1.3; min-width:0;">
+      </div>
+    </div>`).join('');
+  const fechas = editando
+    ? `<div style="margin-bottom:10px;"><label style="font-size:13px; font-weight:700; display:block; margin-bottom:4px;">Fecha</label><input type="date" value="${recEsc(recFechas[0]||'')}" onchange="recFechas=[this.value]" style="${inp} width:auto;"></div>`
+    : `<div style="margin-bottom:10px;"><label style="font-size:13px; font-weight:700; display:block; margin-bottom:4px;">Fechas (se crea una receta por cada fecha)</label>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+          ${recFechas.map((f,i)=>`<span style="background:#E3F0F2; color:var(--teal-dark); border-radius:999px; padding:4px 6px 4px 12px; font-size:14px; font-weight:600;">${recFechaAR(f)} <button type="button" onclick="recEnfQuitarFecha(${i})" style="border:none; background:none; cursor:pointer; font-size:15px; color:var(--teal-dark);" aria-label="Quitar fecha">✕</button></span>`).join('')}
+          <input type="date" id="recEnfFechaNueva" style="${inp} width:auto;">
+          <button type="button" class="btn ghost" style="width:auto; padding:6px 12px; font-size:14px;" onclick="recEnfAgregarFecha()">+ Fecha</button>
+        </div></div>`;
+  el.innerHTML = `<div style="border:1px solid var(--line); border-radius:12px; padding:14px; background:#FAFBFB;">
+    <h3 style="margin:0 0 10px; font-size:16px; color:var(--teal-dark);">${editando?'Editar receta':'Nueva receta'}</h3>
+    ${pac}
+    <label style="font-size:13px; font-weight:700; display:block; margin-bottom:4px;">Renglones de la receta (máximo ${RECETA_MAX_RENGLONES})</label>${filas}
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
+      <button type="button" class="btn ghost" style="width:auto; padding:7px 12px; font-size:14px;" onclick="recEnfAgregarItem('m')">+ Droga</button>
+      <button type="button" class="btn ghost" style="width:auto; padding:7px 12px; font-size:14px;" onclick="recEnfAgregarItem('o')">+ No farmacológico</button>
+    </div>
+    ${fechas}
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <button type="button" class="btn" style="width:auto;" onclick="recEnfGuardar()">${editando ? 'Guardar cambios' : 'Crear receta' + (recFechas.length>1 ? 's ('+recFechas.length+')' : '')}</button>
+      <button type="button" class="btn ghost" style="width:auto;" onclick="recEnfAbrirForm(false)">Cancelar</button>
+      <span id="recEnfFormMsg" style="font-size:14px; font-weight:600;"></span>
+    </div></div>`;
+}
+function recEnfSetCama(v){ recCama = v; recEnfRenderForm(); }
+function recEnfItemTipo(i,t){ recItems[i].t = t; if(t==='o') recItems[i].p=''; recEnfRenderForm(); }
+function recEnfAgregarItem(t){
+  if(recItems.length>=RECETA_MAX_RENGLONES){ recEnfFormMsg('Máximo '+RECETA_MAX_RENGLONES+' renglones por receta. Para más, creá otra receta.', true); return; }
+  recItems.push({t:t,d:'',p:'',c:''}); recEnfRenderForm();
+}
+function recEnfQuitarItem(i){ recItems.splice(i,1); if(!recItems.length) recItems.push({t:'m',d:'',p:'',c:''}); recEnfRenderForm(); }
+function recEnfAgregarFecha(){
+  const v = document.getElementById('recEnfFechaNueva').value;
+  if(!v){ recEnfFormMsg('Elegí una fecha primero.', true); return; }
+  if(!recFechas.includes(v)) recFechas.push(v);
+  recFechas.sort();
+  recEnfRenderForm();
+}
+function recEnfQuitarFecha(i){ recFechas.splice(i,1); recEnfRenderForm(); }
+async function recEnfPost(payload){
+  const res = await fetch(APPS_SCRIPT_URL, {
+    method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body: JSON.stringify(Object.assign({origen:'enfermeria'}, payload))
+  });
+  const json = await res.json();
+  if(!json.ok) throw new Error(json.error || 'error desconocido');
+  return json;
+}
+async function recEnfGuardar(){
+  if(recEnfBusy) return;
+  const items = recItems.filter(it=>(it.d||'').trim()).map(it=>({t:it.t==='o'?'o':'m', d:it.d.trim(), p:it.t==='o'?'':(it.p||'').trim(), c:(it.c||'').trim()}));
+  let base;
+  if(recEditId) base = recEditBase;
+  else {
+    if(!recCama || !beds[recCama]){ recEnfFormMsg('Elegí el paciente.', true); return; }
+    base = {cama:recCama, nombre:beds[recCama].patient.nombre||'', dni:String(beds[recCama].patient.dni||'')};
+  }
+  if(!items.length){ recEnfFormMsg('Cargá al menos un renglón.', true); return; }
+  if(items.length>RECETA_MAX_RENGLONES){ recEnfFormMsg('Máximo '+RECETA_MAX_RENGLONES+' renglones por receta.', true); return; }
+  if(recetaModo(items, base.nombre)===2){ recEnfFormMsg('Esos renglones no entran en una sola receta. Dividilos en dos recetas.', true); return; }
+  if(!recFechas.length || !recFechas[0]){ recEnfFormMsg('Agregá al menos una fecha.', true); return; }
+  if(items.some(it=>!it.c) && !confirm('Hay renglones sin cantidad. ¿Guardar igual?')) return;
+  const recetas = recFechas.map(f=>({id: recEditId || recNuevoId(), dni:base.dni, nombre:base.nombre, cama:base.cama, fecha:f, items:items}));
+  recEnfBusy = true; recEnfFormMsg('Guardando…');
+  try{
+    const json = await recEnfPost({recetaAccion:'guardar', recetas});
+    recetas.forEach(r=>{ recVistos.add(r.id); recSel.add(r.id); });
+    recFormAbierto = false; recEnfResetForm();
+    recetasEnfAplicar(json.recetas || recetasEnf);
+    recEnfMsg(recetas.length===1 ? 'Receta guardada y tildada para imprimir.' : recetas.length+' recetas guardadas y tildadas para imprimir.');
+  }catch(e){
+    recEnfFormMsg('No se pudo guardar: ' + (e.message||e), true);
+  }finally{ recEnfBusy = false; }
+}
+function recEnfEditar(id){
+  const r = recetasEnf.find(x=>x.id===id);
+  if(!r || r.creadaPor!=='enfermeria') return;
+  recEditId = id;
+  recEditBase = {cama:r.cama, nombre:r.nombre, dni:r.dni};
+  recItems = JSON.parse(JSON.stringify(r.items||[])).map(it=>({t:it.t==='o'?'o':'m', d:it.d||'', p:it.p||'', c:it.c||''}));
+  if(!recItems.length) recItems = [{t:'m',d:'',p:'',c:''}];
+  recFechas = [r.fecha];
+  recFormAbierto = true;
+  recEnfRenderForm();
+  document.getElementById('recEnfForm').scrollIntoView({behavior:'smooth', block:'start'});
+}
+async function recEnfBorrar(id){
+  const r = recetasEnf.find(x=>x.id===id);
+  if(!r || r.creadaPor!=='enfermeria') return;
+  if(!confirm('¿Borrar la receta de ' + r.nombre + ' del ' + recFechaAR(r.fecha) + '?')) return;
+  try{
+    const json = await recEnfPost({recetaAccion:'borrar', ids:[id]});
+    recSel.delete(id);
+    if(recEditId===id){ recFormAbierto = false; recEnfResetForm(); }
+    recetasEnfAplicar(json.recetas || recetasEnf);
+  }catch(e){ alert('No se pudo borrar: ' + (e.message||e)); }
+}
+
 /* ---------- Init ---------- */
 (async function init(){
   document.getElementById('todayLabel').textContent = new Date().toLocaleDateString('es-AR', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
   await loadState();
   renderAll();
+  recetasEnfCargar();
 })();
 
 /* ---------- Actualización automática de la página tras inactividad (una sola vez por período) ---------- */

@@ -433,6 +433,7 @@
         <div class="sidebar-actions">
           <button class="btn ghost" onclick="openBuscar()">🔍 Buscar paciente</button>
           <button class="btn ghost" onclick="openRetro()">➕ Paciente no visto</button>
+          <button class="btn ghost" onclick="openRecetas()">💊 Recetas</button>
           <button class="btn ghost" onclick="openReportes()">📊 Reportes</button>
           <button class="btn" onclick="openParte()">PARTE DE CAMAS</button>
         </div>
@@ -596,6 +597,25 @@
       <button class="btn ghost" onclick="closeReportes()">Volver</button>
       <button class="btn" onclick="imprimirAhora()">Imprimir</button>
     </div>
+  </div>
+</div>
+
+<!-- Modal Recetas -->
+<div class="overlay" id="recetasOverlay">
+  <div class="modal" style="max-width:640px; position:relative;">
+    <button class="close-x" onclick="closeRecetas()">✕</button>
+    <h2>Recetas</h2>
+    <p class="sub-h">Las recetas que crees acá le aparecen a Enfermería para imprimir (4 por hoja A4). Enfermería también puede cargar las suyas.</p>
+    <div id="recetaForm"></div>
+    <div id="recetasLista" style="margin-top:22px;"></div>
+  </div>
+</div>
+<div class="overlay" id="recetaVerOverlay" style="z-index:60;">
+  <div class="modal" style="max-width:560px; position:relative;">
+    <button class="close-x" onclick="closeRecetaVer()">✕</button>
+    <h2>Vista de la receta</h2>
+    <div id="recetaVerCont" style="margin:10px 0;"></div>
+    <div style="display:flex; gap:8px;"><button class="btn ghost" onclick="closeRecetaVer()">Volver</button><button class="btn" id="recetaVerImprimir">Imprimir</button></div>
   </div>
 </div>
 
@@ -5090,6 +5110,392 @@ function renderReportes(opts){
       renderLineChart('chartTendenciaReciente', tendenciaReciente.labels, tendenciaReciente.values, '#6E4FA0', null, '');
     }
   }
+}
+
+
+/* ======================= RECETAS (módulo compartido médico/enfermería) ======================= */
+const RECETA_ESCUDO = 'data:image/png;base64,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';
+const RECETA_MAX_RENGLONES = 6;
+function recEsc(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function recFechaAR(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));
+  return m ? (m[3]+'/'+m[2]+'/'+m[1]) : recEsc(iso||'');
+}
+const RECETA_CSS = `
+.rcHoja{width:210mm;height:297mm;position:relative;display:grid;grid-template-columns:105mm 105mm;grid-template-rows:148.5mm 148.5mm;background:#fff;color:#000;font-family:Arial,"Liberation Sans",Helvetica,sans-serif;page-break-after:always;break-after:page;overflow:hidden}
+.rcHoja:last-child{page-break-after:auto;break-after:auto}
+.rcHoja *{box-sizing:border-box}
+.rcCell{display:flex;flex-direction:column;padding:0 5mm 5mm;height:148.5mm;overflow:hidden}
+.rcRec{flex:1;display:flex;flex-direction:column;padding:8mm 4mm 0;min-height:0}
+.rcTop{position:relative;display:flex;align-items:center;justify-content:center;height:15mm}
+.rcTop img{position:absolute;left:0;top:0;height:15mm;width:auto}
+.rcTop h1{margin:0;text-align:center;font-size:16pt;font-weight:700;letter-spacing:.5mm}
+.rcSub{text-align:center;font-weight:700;font-size:9pt;margin-top:2.5mm}
+.rcDat{margin-top:6mm;font-size:9.5pt;line-height:1.8}
+.rcDat span{margin-right:7mm}
+.rcDat .n{display:block}
+.rcSep{border-top:0.25mm solid #000;margin:3mm 0 0}
+.rcRp{display:block;margin-top:3mm;flex:1;min-height:0;overflow:hidden}
+.rcRp i{font-family:"Times New Roman","Liberation Serif",serif;font-size:15pt;line-height:1;font-weight:700}
+.rcMed{font-size:9.5pt;line-height:1.35;margin-top:2.5mm;padding-left:4mm}
+.rcMed div{margin-bottom:1.6mm}
+.rcMedS{font-size:8.5pt;line-height:1.25}
+.rcMedS div{margin-bottom:1mm}
+.rcPie{display:flex;justify-content:space-between;font-size:9.5pt;padding-bottom:6mm}
+.rcBar{background:#000;color:#fff;font-size:6.5pt;text-align:center;padding:2mm 0}
+.rcTick{position:absolute;border:0 solid #999}
+`;
+function recetaItemHTML(it){
+  const d = recEsc(it.d||'');
+  const p = recEsc(it.p||'');
+  const c = recEsc(it.c||'');
+  let l2 = '';
+  if(it.t!=='o' && p) l2 += p;
+  if(c) l2 += (l2 ? ' — ' : '') + '<b>Cant.:</b> ' + c;
+  return '<div>' + d + (l2 ? '<br>' + l2 : '') + '</div>';
+}
+// Nombre largo: el DNI baja a la línea de Sala y Cama, así todas las recetas quedan con la misma altura
+function recetaDatosHTML(r){
+  const largo = (String(r.nombre||'').length + String(r.dni||'').length) > 36;
+  if(largo){
+    return `<div class="rcDat"><div class="n"><b>Paciente:</b> ${recEsc(r.nombre)}</div><div><span><b>DNI:</b> ${recEsc(r.dni)}</span><span><b>Sala:</b> 11</span><b>Cama:</b> ${recEsc(r.cama)}</div></div>`;
+  }
+  return `<div class="rcDat"><div><span><b>Paciente:</b> ${recEsc(r.nombre)}</span><b>DNI:</b> ${recEsc(r.dni)}</div><div><span><b>Sala:</b> 11</span><b>Cama:</b> ${recEsc(r.cama)}</div></div>`;
+}
+// Estima si la medicación entra en el cuerpo de la receta: 0 = entra normal, 1 = entra con letra más chica, 2 = no entra
+function recetaAltoMM(items, charsPorLinea, lineaMM, gapMM){
+  let h = 0;
+  (items||[]).forEach(it=>{
+    const d = Math.max(1, Math.ceil(String(it.d||'').length / charsPorLinea));
+    const p = (it.t!=='o' && it.p) ? String(it.p) : '';
+    const l2 = p + (it.c ? (p ? ' — ' : '') + 'Cant.: ' + it.c : '');
+    h += (d + (l2 ? Math.ceil(l2.length / charsPorLinea) : 0)) * lineaMM + gapMM;
+  });
+  return h;
+}
+function recetaModo(items, nombre){
+  const cap = 62 - (String(nombre||'').length > 46 ? 5 : 0); // un nombre de dos renglones le saca lugar a la medicación
+  if(recetaAltoMM(items, 48, 4.52, 1.6) <= cap) return 0;
+  if(recetaAltoMM(items, 54, 3.75, 1.0) <= cap) return 1;
+  return 2;
+}
+function recetaCeldaHTML(r){
+  if(!r) return '<div class="rcCell"></div>';
+  return `<div class="rcCell"><div class="rcRec">
+<div class="rcTop"><img src="${RECETA_ESCUDO}" alt=""><h1>RECETARIO</h1></div>
+<div class="rcSub">Hospital de Infecciosas Francisco J. Muñiz</div>
+${recetaDatosHTML(r)}
+<div class="rcSep"></div>
+<div class="rcRp"><i>Rp./</i><div class="rcMed${recetaModo(r.items, r.nombre)===1?' rcMedS':''}">${(r.items||[]).map(recetaItemHTML).join('')}</div></div>
+<div class="rcPie"><div><b>Fecha:</b> ${recFechaAR(r.fecha)}</div><div>Firma y Sello</div></div>
+</div><div class="rcBar">Gobierno de la Ciudad Autónoma de Buenos Aires - Salud</div></div>`;
+}
+function recetasHojasHTML(recetas){
+  const hojas = [];
+  for(let i=0;i<recetas.length;i+=4){
+    const grupo = recetas.slice(i,i+4);
+    while(grupo.length<4) grupo.push(null);
+    hojas.push('<div class="rcHoja">' + grupo.map(recetaCeldaHTML).join('') +
+      '<div class="rcTick" style="left:105mm;top:0;height:4mm;border-left-width:.2mm"></div>' +
+      '<div class="rcTick" style="left:105mm;bottom:0;height:4mm;border-left-width:.2mm"></div>' +
+      '<div class="rcTick" style="top:148.5mm;left:0;width:4mm;border-top-width:.2mm"></div>' +
+      '<div class="rcTick" style="top:148.5mm;right:0;width:4mm;border-top-width:.2mm"></div></div>');
+  }
+  return hojas.join('');
+}
+// Imprime en un iframe aparte (así el @page de la hoja de recetas no pisa el de otras impresiones de la app)
+function recetasImprimir(recetas){
+  if(!recetas || !recetas.length) return;
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentDocument;
+  doc.open();
+  doc.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Recetas</title><style>@page{size:A4;margin:0}html,body{margin:0;padding:0}'+RECETA_CSS+'</style></head><body>'+recetasHojasHTML(recetas)+'</body></html>');
+  doc.close();
+  const imprimir = () => {
+    try{ iframe.contentWindow.focus(); iframe.contentWindow.print(); }catch(e){ alert('No se pudo abrir la impresión: ' + e); }
+    setTimeout(()=>{ try{ document.body.removeChild(iframe); }catch(e){} }, 60000);
+  };
+  setTimeout(imprimir, 400); // deja que cargue el escudo
+}
+// Estilos para la vista previa en pantalla (se inyectan una sola vez)
+function recetasInyectarCSS(){
+  if(document.getElementById('recetasCSS')) return;
+  const st = document.createElement('style');
+  st.id = 'recetasCSS';
+  st.textContent = RECETA_CSS + '.rcPreviewWrap{overflow:auto;background:#e9ecee;border-radius:8px;padding:8px}.rcPreviewWrap .rcHoja{box-shadow:0 0 0 1px #bbb;margin:0 auto 10px;transform-origin:top left}';
+  document.head.appendChild(st);
+}
+// Dibuja las hojas en un contenedor, escaladas al ancho disponible
+function recetasPreview(contenedor, recetas){
+  recetasInyectarCSS();
+  contenedor.innerHTML = '<div class="rcPreviewWrap">' + recetasHojasHTML(recetas) + '</div>';
+  const wrap = contenedor.firstChild;
+  const ancho = Math.max(280, wrap.clientWidth - 16);
+  const z = Math.min(1, ancho / 794);
+  wrap.querySelectorAll('.rcHoja').forEach(h=>{
+    h.style.zoom = z;
+  });
+}
+function recetaResumen(r){
+  const n = (r.items||[]).length;
+  const nombres = (r.items||[]).map(i=>i.d).filter(Boolean).join(', ');
+  return nombres || (n + (n===1?' renglón':' renglones'));
+}
+
+/* ---------- Recetas (médicos) ---------- */
+let recetasData = [];
+let recetaEditId = null;
+let recetaEditBase = null;      // datos del paciente de la receta que se edita
+let recetaCama = '';
+let recetaItems = [];
+let recetaFechas = [];
+let recetasBusy = false;
+function recHoy(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function recId(){ return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function recetaMsg(txt, esError){
+  const el = document.getElementById('recetaMsg');
+  if(!el) return;
+  el.textContent = txt || '';
+  el.style.color = esError ? 'var(--rot-tx, #B3261E)' : 'var(--teal-dark)';
+}
+function recPacientes(){
+  const col = new Intl.Collator('es',{numeric:true});
+  return Object.keys(beds).filter(id=>beds[id].status==='ocupada' && beds[id].patient)
+    .sort(col.compare)
+    .map(id=>({cama:id, nombre:beds[id].patient.nombre||'', dni:String(beds[id].patient.dni||'')}));
+}
+function recetaResetForm(){
+  recetaEditId = null; recetaEditBase = null;
+  recetaCama = ''; recetaItems = [{t:'m',d:'',p:'',c:''}]; recetaFechas = [recHoy()];
+}
+function openRecetas(){
+  recetasInyectarCSS();
+  recetaResetForm();
+  document.getElementById('recetasOverlay').classList.add('show');
+  renderRecetaForm();
+  renderRecetasLista();
+  loadRecetasServer();
+}
+function closeRecetas(){ document.getElementById('recetasOverlay').classList.remove('show'); }
+async function loadRecetasServer(){
+  if(!backendConfigured()) return;
+  try{
+    const res = await fetch(APPS_SCRIPT_URL + '?tipo=recetas&_=' + Date.now(), {cache:'no-store'});
+    const json = await res.json();
+    if(!json.ok) throw new Error(json.error || 'respuesta sin ok — ¿está publicada la última versión del Apps Script?');
+    recetasData = json.recetas || [];
+    renderRecetasLista();
+  }catch(e){
+    const el = document.getElementById('recetasLista');
+    if(el) el.innerHTML = '<p class="sub-h" style="color:var(--rot-tx);">No se pudieron cargar las recetas: ' + recEsc(e.message||e) + '</p>';
+  }
+}
+async function recetasPost(payload){
+  const res = await fetch(APPS_SCRIPT_URL, {
+    method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body: JSON.stringify(Object.assign({token: googleIdToken||''}, payload))
+  });
+  const json = await res.json();
+  if(!json.ok){
+    if(String(json.error||'').includes('No autorizado')){
+      mostrarPantallaLogin('Tu sesión expiró. Iniciá sesión de nuevo y volvé a intentar.');
+    }
+    throw new Error(json.error || 'error desconocido');
+  }
+  recetasData = json.recetas || recetasData;
+  return json;
+}
+function recDrogasDatalist(){
+  const set = new Set();
+  INDICACIONES_CATEGORIAS.filter(c=>c.tipo==='lineas').forEach(c=>(referencias[c.col]||[]).forEach(v=>set.add(v)));
+  return '<datalist id="recDrogasList">' + [...set].sort(REFERENCIAS_COLLATOR.compare).map(v=>`<option value="${recEsc(v)}">`).join('') + '</datalist>';
+}
+function renderRecetaForm(){
+  const el = document.getElementById('recetaForm');
+  if(!el) return;
+  const editando = !!recetaEditId;
+  const inp = 'width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-family:inherit; font-size:14.5px; color:var(--ink);';
+  let pac;
+  if(editando){
+    pac = `<div style="background:#FFF6DA; border:1px solid #E6CF85; border-radius:8px; padding:8px 12px; font-size:14px; margin-bottom:10px;"><b>Editando receta</b> de ${recEsc(recetaEditBase.nombre)} (cama ${recEsc(recetaEditBase.cama)}).</div>`;
+  } else {
+    const pacs = recPacientes();
+    pac = `<div class="field"><label>Paciente (internados actuales)</label>
+      <select onchange="recetaSetCama(this.value)" style="${inp}">
+        <option value="">-- Elegir --</option>
+        ${pacs.map(p=>`<option value="${recEsc(p.cama)}" ${p.cama===recetaCama?'selected':''}>Cama ${recEsc(p.cama)} — ${recEsc(p.nombre)}</option>`).join('')}
+      </select>
+      <div style="font-size:13px; color:var(--ink-soft); margin-top:5px;">${recetaCama && beds[recetaCama] ? 'DNI '+recEsc(beds[recetaCama].patient.dni||'—')+' · Sala 11 · Cama '+recEsc(recetaCama) : 'DNI, Sala y cama se completan solos.'}</div>
+    </div>`;
+  }
+  const filas = recetaItems.map((it,i)=>`
+    <div style="border:1px solid var(--line); border-radius:8px; padding:8px; margin-bottom:7px;">
+      <div style="display:flex; gap:6px; margin-bottom:6px;">
+        <select onchange="recetaItemTipo(${i},this.value)" style="${inp} width:auto; flex:none;">
+          <option value="m" ${it.t!=='o'?'selected':''}>Medicación</option>
+          <option value="o" ${it.t==='o'?'selected':''}>No farmacológico</option>
+        </select>
+        <input list="${it.t==='o'?'':'recDrogasList'}" value="${recEsc(it.d)}" oninput="recetaItems[${i}].d=this.value" placeholder="${it.t==='o'?'Pedido (texto libre)':'Droga y concentración'}" style="${inp} flex:1; min-width:0;">
+        <button type="button" class="btn ghost" style="padding:4px 10px; font-size:15px; border-color:var(--rot-bd); color:var(--rot-bd);" onclick="recetaQuitarItem(${i})" aria-label="Quitar renglón">✕</button>
+      </div>
+      <div style="display:flex; gap:6px;">
+        ${it.t==='o' ? '' : `<input value="${recEsc(it.p)}" oninput="recetaItems[${i}].p=this.value" placeholder="Posología (ej: 1 comp. cada 12 hs)" style="${inp} flex:2; min-width:0;">`}
+        <input value="${recEsc(it.c)}" oninput="recetaItems[${i}].c=this.value" placeholder="Cantidad (ej: 60 comprimidos)" style="${inp} flex:1.3; min-width:0;">
+      </div>
+    </div>`).join('');
+  const fechas = editando
+    ? `<div class="field"><label>Fecha</label><input type="date" value="${recEsc(recetaFechas[0]||'')}" onchange="recetaFechas=[this.value]" style="${inp} width:auto;"></div>`
+    : `<div class="field"><label>Fechas (se crea una receta por cada fecha)</label>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+          ${recetaFechas.map((f,i)=>`<span style="background:#E3F0F2; color:var(--teal-dark); border-radius:999px; padding:4px 6px 4px 12px; font-size:14px; font-weight:600;">${recFechaAR(f)} <button type="button" onclick="recetaQuitarFecha(${i})" style="border:none; background:none; cursor:pointer; font-size:15px; color:var(--teal-dark);" aria-label="Quitar fecha">✕</button></span>`).join('')}
+          <input type="date" id="recetaFechaNueva" style="${inp} width:auto;">
+          <button type="button" class="btn ghost" style="padding:6px 12px; font-size:14px;" onclick="recetaAgregarFecha()">+ Fecha</button>
+        </div></div>`;
+  el.innerHTML = `${recDrogasDatalist()}${pac}
+    <div class="field"><label>Renglones de la receta (máximo ${RECETA_MAX_RENGLONES})</label>${filas}
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="btn ghost" style="padding:7px 12px; font-size:14px;" onclick="recetaAgregarItem('m')">+ Droga</button>
+        <button type="button" class="btn ghost" style="padding:7px 12px; font-size:14px;" onclick="recetaAgregarItem('o')">+ No farmacológico</button>
+        ${editando ? '' : `<button type="button" class="btn ghost" style="padding:7px 12px; font-size:14px;" onclick="recetaTraerIndicaciones()">Traer de las indicaciones</button>`}
+      </div>
+      <div id="recetaTraer"></div>
+    </div>
+    ${fechas}
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <button type="button" class="btn" onclick="recetaGuardar()">${editando ? 'Guardar cambios' : 'Crear receta' + (recetaFechas.length>1 ? 's ('+recetaFechas.length+')' : '')}</button>
+      ${editando ? '<button type="button" class="btn ghost" onclick="recetaCancelarEdicion()">Cancelar edición</button>' : ''}
+      <span id="recetaMsg" style="font-size:14px; font-weight:600;"></span>
+    </div>`;
+}
+function recetaSetCama(v){ recetaCama = v; renderRecetaForm(); }
+function recetaItemTipo(i,t){ recetaItems[i].t = t; if(t==='o') recetaItems[i].p=''; renderRecetaForm(); }
+function recetaAgregarItem(t){
+  if(recetaItems.length>=RECETA_MAX_RENGLONES){ recetaMsg('Máximo '+RECETA_MAX_RENGLONES+' renglones por receta. Para más, creá otra receta.', true); return; }
+  recetaItems.push({t:t,d:'',p:'',c:''}); renderRecetaForm();
+}
+function recetaQuitarItem(i){ recetaItems.splice(i,1); if(!recetaItems.length) recetaItems.push({t:'m',d:'',p:'',c:''}); renderRecetaForm(); }
+function recetaAgregarFecha(){
+  const v = document.getElementById('recetaFechaNueva').value;
+  if(!v){ recetaMsg('Elegí una fecha primero.', true); return; }
+  if(!recetaFechas.includes(v)) recetaFechas.push(v);
+  recetaFechas.sort();
+  renderRecetaForm();
+}
+function recetaQuitarFecha(i){ recetaFechas.splice(i,1); renderRecetaForm(); }
+let recetaTraerLista = [];
+function recetaTraerIndicaciones(){
+  const box = document.getElementById('recetaTraer');
+  if(!recetaCama || !beds[recetaCama]){ box.innerHTML = '<p class="sub-h" style="margin-top:8px;">Elegí primero el paciente.</p>'; return; }
+  const ind = beds[recetaCama].patient.indicaciones || {};
+  recetaTraerLista = [];
+  INDICACIONES_CATEGORIAS.filter(c=>c.tipo==='lineas').forEach(c=>{
+    (ind[c.key]||[]).forEach(l=>{
+      if(!l || !l.droga) return;
+      const n = (l.horarios||[]).length;
+      const p = [l.dosis, l.via].filter(Boolean).join(' ') + (n ? ' — ' + n + (n===1?' vez':' veces') + ' por día' : '');
+      recetaTraerLista.push({cat:c.label.replace(/^\d+\.\s*/,''), d:l.droga, p:p});
+    });
+  });
+  if(!recetaTraerLista.length){ box.innerHTML = '<p class="sub-h" style="margin-top:8px;">Este paciente no tiene drogas cargadas en las indicaciones.</p>'; return; }
+  box.innerHTML = `<div style="border:1px dashed var(--line); border-radius:8px; padding:8px 10px; margin-top:8px;">
+    ${recetaTraerLista.map((x,i)=>`<label style="display:flex; gap:8px; align-items:flex-start; font-size:14px; padding:3px 0;"><input type="checkbox" class="recTraerChk" value="${i}"><span><b>${recEsc(x.d)}</b> <span style="color:var(--ink-soft);">${recEsc(x.p)} · ${recEsc(x.cat)}</span></span></label>`).join('')}
+    <button type="button" class="btn" style="padding:6px 14px; font-size:14px; margin-top:6px;" onclick="recetaTraerAgregar()">Agregar las tildadas</button></div>`;
+}
+function recetaTraerAgregar(){
+  const marcadas = [...document.querySelectorAll('.recTraerChk:checked')].map(el=>recetaTraerLista[Number(el.value)]);
+  if(!marcadas.length) return;
+  if(recetaItems.length===1 && !recetaItems[0].d && !recetaItems[0].p && !recetaItems[0].c) recetaItems = [];
+  let omitidas = 0;
+  marcadas.forEach(x=>{
+    if(recetaItems.length>=RECETA_MAX_RENGLONES){ omitidas++; return; }
+    recetaItems.push({t:'m', d:x.d, p:x.p, c:''});
+  });
+  renderRecetaForm();
+  if(omitidas) recetaMsg('Entran '+RECETA_MAX_RENGLONES+' renglones por receta: quedaron '+omitidas+' sin agregar.', true);
+}
+async function recetaGuardar(){
+  if(recetasBusy) return;
+  const items = recetaItems.filter(it=>(it.d||'').trim()).map(it=>({t:it.t==='o'?'o':'m', d:it.d.trim(), p:it.t==='o'?'':(it.p||'').trim(), c:(it.c||'').trim()}));
+  let base;
+  if(recetaEditId) base = recetaEditBase;
+  else {
+    if(!recetaCama || !beds[recetaCama]){ recetaMsg('Elegí el paciente.', true); return; }
+    base = {cama:recetaCama, nombre:beds[recetaCama].patient.nombre||'', dni:String(beds[recetaCama].patient.dni||'')};
+  }
+  if(!items.length){ recetaMsg('Cargá al menos un renglón.', true); return; }
+  if(items.length>RECETA_MAX_RENGLONES){ recetaMsg('Máximo '+RECETA_MAX_RENGLONES+' renglones por receta.', true); return; }
+  if(recetaModo(items, base.nombre)===2){ recetaMsg('Esos renglones no entran en una sola receta. Dividilos en dos recetas.', true); return; }
+  if(!recetaFechas.length || !recetaFechas[0]){ recetaMsg('Agregá al menos una fecha.', true); return; }
+  if(items.some(it=>!it.c) && !confirm('Hay renglones sin cantidad. ¿Guardar igual?')) return;
+  const recetas = recetaFechas.map(f=>({id: recetaEditId || recId(), dni:base.dni, nombre:base.nombre, cama:base.cama, fecha:f, items:items}));
+  recetasBusy = true; recetaMsg('Guardando…');
+  try{
+    await recetasPost({recetaAccion:'guardar', recetas});
+    const n = recetas.length;
+    const editaba = !!recetaEditId;
+    recetaResetForm(); renderRecetaForm(); renderRecetasLista();
+    recetaMsg(editaba ? 'Cambios guardados.' : (n===1 ? 'Receta creada.' : n+' recetas creadas.'));
+  }catch(e){
+    recetaMsg('No se pudo guardar: ' + (e.message||e), true);
+  }finally{ recetasBusy = false; }
+}
+function recetaEditar(id){
+  const r = recetasData.find(x=>x.id===id);
+  if(!r) return;
+  recetaEditId = id;
+  recetaEditBase = {cama:r.cama, nombre:r.nombre, dni:r.dni};
+  recetaItems = JSON.parse(JSON.stringify(r.items||[])).map(it=>({t:it.t==='o'?'o':'m', d:it.d||'', p:it.p||'', c:it.c||''}));
+  if(!recetaItems.length) recetaItems = [{t:'m',d:'',p:'',c:''}];
+  recetaFechas = [r.fecha];
+  renderRecetaForm();
+  document.getElementById('recetaForm').scrollIntoView({behavior:'smooth', block:'start'});
+}
+function recetaCancelarEdicion(){ recetaResetForm(); renderRecetaForm(); }
+async function recetaBorrar(id){
+  const r = recetasData.find(x=>x.id===id);
+  if(!r) return;
+  if(!confirm('¿Borrar la receta de ' + r.nombre + ' del ' + recFechaAR(r.fecha) + '?')) return;
+  try{
+    await recetasPost({recetaAccion:'borrar', ids:[id]});
+    if(recetaEditId===id){ recetaResetForm(); renderRecetaForm(); }
+    renderRecetasLista();
+  }catch(e){ alert('No se pudo borrar: ' + (e.message||e)); }
+}
+function recetaVer(id){
+  const r = recetasData.find(x=>x.id===id);
+  if(!r) return;
+  recetasInyectarCSS();
+  document.getElementById('recetaVerOverlay').classList.add('show');
+  recetasPreview(document.getElementById('recetaVerCont'), [r]);
+  document.getElementById('recetaVerImprimir').onclick = ()=>recetasImprimir([r]);
+}
+function closeRecetaVer(){ document.getElementById('recetaVerOverlay').classList.remove('show'); }
+function renderRecetasLista(){
+  const el = document.getElementById('recetasLista');
+  if(!el) return;
+  const lista = recetasData.slice()
+    .sort((a,b)=> (a.fecha<b.fecha?-1:a.fecha>b.fecha?1:0) || a.nombre.localeCompare(b.nombre,'es'));
+  const filas = lista.map(r=>{
+    const enf = r.creadaPor==='enfermeria';
+    return `<div style="display:flex; align-items:center; gap:8px; padding:9px 0; border-top:1px solid var(--line);">
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:14.5px; font-weight:700;">${recEsc(r.nombre)} · Cama ${recEsc(r.cama)}</div>
+        <div style="font-size:13px; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${recFechaAR(r.fecha)} · ${recEsc(recetaResumen(r))}</div>
+      </div>
+      ${enf ? '<span style="font-size:12px; font-weight:700; padding:2px 8px; border-radius:6px; background:#E3F0F2; color:var(--teal-dark); white-space:nowrap;">Cargada por enfermería</span>' : ''}
+      <button type="button" class="btn ghost" style="padding:4px 10px; font-size:13px;" onclick="recetaVer('${r.id}')">Ver</button>
+      <button type="button" class="btn ghost" style="padding:4px 10px; font-size:13px;" onclick="recetaEditar('${r.id}')">Editar</button>
+      <button type="button" class="btn ghost" style="padding:4px 10px; font-size:13px; border-color:var(--rot-bd); color:var(--rot-bd);" onclick="recetaBorrar('${r.id}')">Borrar</button>
+    </div>`;
+  }).join('');
+  el.innerHTML = `<h3 style="margin:0 0 4px; font-size:17px; color:var(--teal-dark);">Recetas cargadas</h3>
+    <p class="sub-h" style="margin:0 0 4px;">Se borran solas 7 días después de su fecha.</p>
+    ${filas || '<p class="sub-h" style="margin:8px 0 0;">No hay recetas por ahora.</p>'}`;
 }
 
 /* ---------- Persistencia: Google Sheets (Apps Script) ---------- */
