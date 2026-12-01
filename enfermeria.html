@@ -161,20 +161,13 @@
         <div class="stat"><div class="n">20</div><div class="l">Dotación</div></div>
       </div>
       <button class="btn ghost" style="width:auto; margin-top:14px;" onclick="openParte()">🖨️ Imprimir mapa y ocupación</button>
-      <button class="btn ghost" style="width:auto; margin-top:14px; margin-left:8px;" onclick="openRecetasEnf()">💊 Recetas<span id="recEnfBadge"></span></button>
+      <button class="btn ghost" style="width:auto; margin-top:14px; margin-left:8px; position:relative; overflow:visible;" onclick="openRecetasEnf()">💊 Recetario virtual<span id="recEnfBadge" aria-label="recetas para imprimir" style="display:none; position:absolute; top:-9px; right:-9px; min-width:22px; height:22px; padding:0 6px; border-radius:11px; background:#E53935; color:#fff; font-size:12.5px; font-weight:800; line-height:22px; text-align:center; box-shadow:0 0 0 2px #fff;"></span></button>
     </div>
   </header>
 
   <div class="review-banner" id="offlineBanner" style="display:none;">
     <span id="offlineBannerText"></span>
     <button class="btn" style="width:auto;" onclick="manualSync()">Sincronizar ahora</button>
-  </div>
-
-  <div class="legend">
-    <span><span class="dot" style="background:var(--bedvacia-bd)"></span>🛏️ Libre</span>
-    <span><span class="dot" style="background:var(--bedocup-bd)"></span>🤒 Ocupada</span>
-    <span><span class="dot" style="background:var(--aisl-bd)"></span>⛔ Bloqueada (aislamiento)</span>
-    <span><span class="dot" style="background:var(--rot-bd)"></span>🛠️ Bloqueada (rotura/arreglo)</span>
   </div>
 
   <div class="room">
@@ -194,7 +187,7 @@
 <div class="overlay" id="recEnfOverlay">
   <div class="modal" style="max-width:640px;">
     <button class="close-x" onclick="closeRecetasEnf()">✕</button>
-    <h2>Recetas</h2>
+    <h2>Recetario virtual</h2>
     <p class="sub-h">Recetas cargadas por los médicos y por enfermería. Tildá las que quieras imprimir: salen 4 por hoja A4.</p>
     <div id="recEnfForm" style="margin-bottom:14px;"></div>
     <div id="recEnfLista"></div>
@@ -1033,7 +1026,10 @@ function recetasEnfAplicar(lista){
 }
 function recetasEnfBadge(){
   const b = document.getElementById('recEnfBadge');
-  if(b) b.textContent = recetasEnf.length ? ' (' + recetasEnf.length + ')' : '';
+  if(!b) return;
+  const n = recetasEnf.length;
+  b.textContent = n > 99 ? '99+' : String(n);
+  b.style.display = n ? 'inline-block' : 'none';
 }
 function openRecetasEnf(){
   recetasInyectarCSS();
@@ -1256,16 +1252,26 @@ function recEnfEditar(id){
   recEnfRenderForm();
   document.getElementById('recEnfForm').scrollIntoView({behavior:'smooth', block:'start'});
 }
+let recEnfBorrando = new Set();
 async function recEnfBorrar(id){
+  if(recEnfBorrando.has(id)) return;
   const r = recetasEnf.find(x=>x.id===id);
   if(!r || r.creadaPor!=='enfermeria') return;
   if(!confirm('¿Borrar la receta de ' + r.nombre + ' del ' + recFechaAR(r.fecha) + '?')) return;
+  recEnfBorrando.add(id);
+  const respaldo = recetasEnf.slice();
+  recetasEnfAplicar(recetasEnf.filter(x=>x.id!==id));   // sale de la lista al instante, sin esperar al servidor
+  recSel.delete(id);
+  if(recEditId===id){ recFormAbierto = false; recEnfResetForm(); recEnfRenderForm(); }
   try{
-    const json = await recEnfPost({recetaAccion:'borrar', ids:[id]});
-    recSel.delete(id);
-    if(recEditId===id){ recFormAbierto = false; recEnfResetForm(); }
+    let json = await recEnfPost({recetaAccion:'borrar', ids:[id]});
+    if((json.recetas||[]).some(x=>x.id===id)) json = await recEnfPost({recetaAccion:'borrar', ids:[id]}); // si el servidor todavía la tiene, reintenta una vez
+    if((json.recetas||[]).some(x=>x.id===id)) throw new Error('el servidor no la borró');
     recetasEnfAplicar(json.recetas || recetasEnf);
-  }catch(e){ alert('No se pudo borrar: ' + (e.message||e)); }
+  }catch(e){
+    recetasEnfAplicar(respaldo);
+    alert('No se pudo borrar: ' + (e.message||e));
+  }finally{ recEnfBorrando.delete(id); }
 }
 
 /* ---------- Init ---------- */

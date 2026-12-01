@@ -433,7 +433,7 @@
         <div class="sidebar-actions">
           <button class="btn ghost" onclick="openBuscar()">🔍 Buscar paciente</button>
           <button class="btn ghost" onclick="openRetro()">➕ Paciente no visto</button>
-          <button class="btn ghost" onclick="openRecetas()">💊 Recetas</button>
+          <button class="btn ghost" onclick="openRecetas()">💊 Recetario virtual</button>
           <button class="btn ghost" onclick="openReportes()">📊 Reportes</button>
           <button class="btn" onclick="openParte()">PARTE DE CAMAS</button>
         </div>
@@ -468,13 +468,6 @@
         <button type="button" class="btn ghost" id="eventoAddBtn" style="width:100%; margin-top:8px; font-size:12.5px; padding:6px;" onclick="mostrarFormAgregarEvento()">+ Agregar evento</button>
       </div>
 
-      <div class="legend-vertical">
-        <div class="legend-title">Referencias</div>
-        <span><span class="dot" style="background:var(--bedvacia-bd)"></span>🛏️ Libre</span>
-        <span><span class="dot" style="background:var(--bedocup-bd)"></span>🤒 Ocupada</span>
-        <span><span class="dot" style="background:var(--aisl-bd)"></span>⛔ Bloqueada (aislamiento)</span>
-        <span><span class="dot" style="background:var(--rot-bd)"></span>🛠️ Bloqueada (rotura/arreglo)</span>
-      </div>
     </div>
   </div>
 </div>
@@ -604,7 +597,7 @@
 <div class="overlay" id="recetasOverlay">
   <div class="modal" style="max-width:640px; position:relative;">
     <button class="close-x" onclick="closeRecetas()">✕</button>
-    <h2>Recetas</h2>
+    <h2>Recetario virtual</h2>
     <p class="sub-h">Las recetas que crees acá le aparecen a Enfermería para imprimir (4 por hoja A4). Enfermería también puede cargar las suyas.</p>
     <div id="recetaForm"></div>
     <div id="recetasLista" style="margin-top:22px;"></div>
@@ -2130,10 +2123,16 @@ const PENDIENTES_CATEGORIAS = [
 ];
 let referencias = {};
 const REFERENCIAS_COLLATOR = new Intl.Collator('es', {numeric:true, sensitivity:'base'});
+// Opciones que se suman a las listas que vienen de la hoja REFERENCIAS (si ya están ahí, no se duplican)
+const REFERENCIAS_EXTRA = {
+  '4.2 SUPLEMENTO': ['Dextrosado hipertónico (25%) en Fco I']
+};
 function ordenarReferencias(data){
   const sorted = {};
   Object.keys(data||{}).forEach(k=>{
-    sorted[k] = [...data[k]].sort(REFERENCIAS_COLLATOR.compare);
+    const lista = [...data[k]];
+    (REFERENCIAS_EXTRA[k]||[]).forEach(v=>{ if(!lista.includes(v)) lista.push(v); });
+    sorted[k] = lista.sort(REFERENCIAS_COLLATOR.compare);
   });
   return sorted;
 }
@@ -2215,6 +2214,12 @@ function addIndLinea(categoriaKey, colName, existingEntry, conHorarios, soloDrog
   container.insertAdjacentHTML('beforeend', renderIndLineaBlock(categoriaKey, existingEntry, idx, colName, conHorarios, soloDroga));
   indActiveLineas[categoriaKey] = indActiveLineas[categoriaKey] || [];
   indActiveLineas[categoriaKey].push(idx);
+}
+function borrarPlanHidratacion(){
+  const sol = document.getElementById('indPhpSolucion'), got = document.getElementById('indPhpGoteo');
+  if(sol) sol.value = '';
+  if(got) got.value = '';
+  (indActiveLineas['php']||[]).slice().forEach(idx=>removeIndLinea('php', idx));
 }
 function removeIndLinea(categoriaKey, idx){
   const el = document.getElementById('indLinea_'+categoriaKey+'_'+idx);
@@ -2320,19 +2325,20 @@ function renderIndicacionesFormHTML(ind, clinico){
           <div class="ind-details-body">
             <div class="field"><label>Solución</label>
               <select id="indPhpSolucion">
-                <option value="" ${!ind.php||!ind.php.solucion?'selected':''}>-- Elegir --</option>
+                <option value="" ${!ind.php||!ind.php.solucion?'selected':''}>-- Ninguna (sin indicación) --</option>
                 ${(referencias['4. PHP']||[]).map(op=>`<option value="${escInd(op)}" ${ind.php&&ind.php.solucion===op?'selected':''}>${escInd(op)}</option>`).join('')}
               </select>
             </div>
             <div class="field"><label>Goteo</label>
               <select id="indPhpGoteo">
-                <option value="" ${!ind.php||!ind.php.goteo?'selected':''}>-- Elegir --</option>
+                <option value="" ${!ind.php||!ind.php.goteo?'selected':''}>-- Ninguno (sin indicación) --</option>
                 ${(referencias['4.1 GOTEO']||[]).map(op=>`<option value="${escInd(op)}" ${ind.php&&ind.php.goteo===op?'selected':''}>${escInd(op)}</option>`).join('')}
               </select>
             </div>
             <div class="clinico-section-title" style="font-size:13px; background:var(--teal-dark, var(--teal));">Suplementos</div>
             <div id="indLineas_php"></div>
             <button type="button" class="btn ghost" style="width:100%; margin-bottom:4px;" onclick="addIndLinea('php','4.2 SUPLEMENTO', null, false, true)">+ Agregar suplemento</button>
+            <button type="button" class="btn ghost" style="width:100%; margin-top:4px; border-color:var(--rot-bd); color:var(--rot-bd);" onclick="borrarPlanHidratacion()">🗑️ Borrar plan de hidratación</button>
           </div>
         </details>
       `;
@@ -5530,16 +5536,27 @@ function recetaEditar(id){
   document.getElementById('recetaForm').scrollIntoView({behavior:'smooth', block:'start'});
 }
 function recetaCancelarEdicion(){ recetaResetForm(); renderRecetaForm(); }
+let recBorrando = new Set();
 async function recetaBorrar(id){
+  if(recBorrando.has(id)) return;
   const r = recetasData.find(x=>x.id===id);
   if(!r) return;
   if(!confirm('¿Borrar la receta de ' + r.nombre + ' del ' + recFechaAR(r.fecha) + '?')) return;
+  recBorrando.add(id);
+  const respaldo = recetasData.slice();
+  recetasData = recetasData.filter(x=>x.id!==id);   // sale de la lista al instante, sin esperar al servidor
+  recSelMed.delete(id);
+  if(recetaEditId===id){ recetaResetForm(); renderRecetaForm(); }
+  renderRecetasLista();
   try{
     await recetasPost({recetaAccion:'borrar', ids:[id]});
-    recSelMed.delete(id);
-    if(recetaEditId===id){ recetaResetForm(); renderRecetaForm(); }
+    if(recetasData.some(x=>x.id===id)) await recetasPost({recetaAccion:'borrar', ids:[id]}); // si el servidor todavía la tiene, reintenta una vez
+    if(recetasData.some(x=>x.id===id)) throw new Error('el servidor no la borró');
     renderRecetasLista();
-  }catch(e){ alert('No se pudo borrar: ' + (e.message||e)); }
+  }catch(e){
+    recetasData = respaldo; renderRecetasLista();
+    alert('No se pudo borrar: ' + (e.message||e));
+  }finally{ recBorrando.delete(id); }
 }
 function recetaVer(id){
   const r = recetasData.find(x=>x.id===id);
