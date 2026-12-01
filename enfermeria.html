@@ -938,6 +938,50 @@ function recetasPreview(contenedor, recetas){
     h.style.zoom = z;
   });
 }
+/* Cantidad por día a partir de la posología. Devuelve {n, unidad, supuesta} o null si no la entiende.
+   n = unidades por día; supuesta = true si la posología no dice cuántas unidades por toma (se supone 1). */
+const REC_NUM_PALABRA = {una:1,un:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6};
+const REC_UNIDADES = [
+  [/^comp|^tab/, 'comprimido', 'comprimidos'], [/^c[aá]ps/, 'cápsula', 'cápsulas'], [/^amp/, 'ampolla', 'ampollas'],
+  [/^sobre/, 'sobre', 'sobres'], [/^gota/, 'gota', 'gotas'], [/^parche/, 'parche', 'parches'],
+  [/^frasco/, 'frasco', 'frascos'], [/^jeringa/, 'jeringa', 'jeringas'], [/^unidad/, 'unidad', 'unidades'], [/^puff|^disparo|^inhalaci/, 'inhalación', 'inhalaciones']
+];
+function recetaCalcPorDia(poso){
+  const t = String(poso||'').toLowerCase().replace(/\s+/g,' ').trim();
+  if(!t) return null;
+  // frecuencia (tomas por día)
+  let tomas = null, m;
+  if((m = /cada\s*(\d+(?:[.,]\d+)?)\s*(?:h|hs|hrs|horas?)\b/.exec(t)) || (m = /\bc\/\s*(\d+(?:[.,]\d+)?)\s*(?:h|hs|hrs|horas?)?\b/.exec(t))){
+    const h = parseFloat(m[1].replace(',','.')); if(h>0) tomas = 24/h;
+  } else if((m = /(\d+|una|un|dos|tres|cuatro|cinco|seis)\s*(?:veces|vez)\s*(?:por|al|x|\/|en el)\s*d[ií]a/.exec(t))){
+    tomas = /^\d/.test(m[1]) ? parseInt(m[1],10) : REC_NUM_PALABRA[m[1]];
+  } else if(/\b(diari[oa]s?|una vez al d[ií]a|1 vez al d[ií]a|por d[ií]a|al d[ií]a|cada d[ií]a|\/d[ií]a|\/d)\b/.test(t)){
+    tomas = 1;
+  }
+  if(!tomas) return null;
+  // unidades por toma
+  let porToma = 1, supuesta = true, unidad = null;
+  const re = /(\d+(?:[.,]\d+)?\/\d+|\d+(?:[.,]\d+)?|media|medio|½)\s*(comp\w*|tab\w*|c[aá]ps\w*|amp\w*|sobres?|gotas?|parches?|frascos?|jeringas?|unidades?|puffs?|disparos?|inhalaci\w*)/;
+  if((m = re.exec(t))){
+    let q = m[1];
+    if(q==='media'||q==='medio'||q==='½') porToma = 0.5;
+    else if(q.includes('/')){ const [a,b] = q.split('/'); porToma = parseFloat(a)/parseFloat(b); }
+    else porToma = parseFloat(q.replace(',','.'));
+    supuesta = false;
+    const u = REC_UNIDADES.find(x=>x[0].test(m[2])); if(u) unidad = u;
+  } else {
+    const mu = /\b(comp\w*|tab\w*|c[aá]ps\w*|amp\w*|sobres?|gotas?|parches?)/.exec(t);
+    if(mu){ const u = REC_UNIDADES.find(x=>x[0].test(mu[1])); if(u) unidad = u; }
+  }
+  const n = Math.ceil(Math.round(porToma * tomas * 100) / 100);
+  if(!(n>0)) return null;
+  return {n:n, unidad:unidad, supuesta:supuesta};
+}
+function recetaCantidadTexto(calc){
+  if(!calc) return '';
+  const u = calc.unidad;
+  return calc.n + (u ? ' ' + (calc.n===1 ? u[1] : u[2]) : '');
+}
 function recetaResumen(r){
   const n = (r.items||[]).length;
   const nombres = (r.items||[]).map(i=>i.d).filter(Boolean).join(', ');
@@ -1098,9 +1142,10 @@ function recEnfRenderForm(){
         <button type="button" class="btn ghost" style="width:auto; padding:4px 10px; font-size:15px;" onclick="recEnfQuitarItem(${i})" aria-label="Quitar renglón">✕</button>
       </div>
       <div style="display:flex; gap:6px;">
-        ${it.t==='o' ? '' : `<input value="${recEsc(it.p)}" oninput="recItems[${i}].p=this.value" placeholder="Posología (ej: 1 comp. cada 12 hs)" style="${inp} flex:2; min-width:0;">`}
-        <input value="${recEsc(it.c)}" oninput="recItems[${i}].c=this.value" placeholder="Cantidad (ej: 60 comprimidos)" style="${inp} flex:1.3; min-width:0;">
+        ${it.t==='o' ? '' : `<input value="${recEsc(it.p)}" oninput="recEnfPosoChange(${i},this.value)" placeholder="Posología (ej: 1 comp. cada 12 hs)" style="${inp} flex:2; min-width:0;">`}
+        <input id="recEC_${i}" value="${recEsc(it.c)}" oninput="recEnfCantChange(${i},this.value)" placeholder="Cantidad por día (ej: 2 comprimidos)" style="${inp} flex:1.3; min-width:0;">
       </div>
+      ${it.t==='o' ? '' : `<div id="recEH_${i}" style="font-size:12.5px; color:var(--ink-soft); margin-top:4px;">${recEsc(recEnfHintTexto(it))}</div>`}
     </div>`).join('');
   const fechas = editando
     ? `<div style="margin-bottom:10px;"><label style="font-size:13px; font-weight:700; display:block; margin-bottom:4px;">Fecha</label><input type="date" value="${recEsc(recFechas[0]||'')}" onchange="recFechas=[this.value]" style="${inp} width:auto;"></div>`
@@ -1125,6 +1170,20 @@ function recEnfRenderForm(){
       <span id="recEnfFormMsg" style="font-size:14px; font-weight:600;"></span>
     </div></div>`;
 }
+function recEnfHintTexto(it){
+  const calc = recetaCalcPorDia(it.p);
+  if(calc) return 'Calculado: ' + recetaCantidadTexto(calc) + ' por día' + (calc.supuesta ? ' (supone 1 unidad por toma)' : '');
+  return it.p ? 'No pude calcular la cantidad: completala a mano.' : '';
+}
+function recEnfPosoChange(i,v){
+  const it = recItems[i]; it.p = v;
+  if(!it.cm){
+    it.c = recetaCantidadTexto(recetaCalcPorDia(it.p));
+    const el = document.getElementById('recEC_'+i); if(el) el.value = it.c;
+  }
+  const h = document.getElementById('recEH_'+i); if(h) h.textContent = recEnfHintTexto(it);
+}
+function recEnfCantChange(i,v){ recItems[i].c = v; recItems[i].cm = !!v.trim(); }
 function recEnfSetCama(v){ recCama = v; recEnfRenderForm(); }
 function recEnfItemTipo(i,t){ recItems[i].t = t; if(t==='o') recItems[i].p=''; recEnfRenderForm(); }
 function recEnfAgregarItem(t){
@@ -1181,7 +1240,7 @@ function recEnfEditar(id){
   if(!r || r.creadaPor!=='enfermeria') return;
   recEditId = id;
   recEditBase = {cama:r.cama, nombre:r.nombre, dni:r.dni};
-  recItems = JSON.parse(JSON.stringify(r.items||[])).map(it=>({t:it.t==='o'?'o':'m', d:it.d||'', p:it.p||'', c:it.c||''}));
+  recItems = JSON.parse(JSON.stringify(r.items||[])).map(it=>({t:it.t==='o'?'o':'m', d:it.d||'', p:it.p||'', c:it.c||'', cm:!!it.c}));
   if(!recItems.length) recItems = [{t:'m',d:'',p:'',c:''}];
   recFechas = [r.fecha];
   recFormAbierto = true;
