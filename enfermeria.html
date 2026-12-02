@@ -834,6 +834,7 @@ const RECETA_CSS = `
 .rcMed{font-size:9.5pt;line-height:1.35;margin-top:2.5mm;padding-left:4mm}
 .rcMed div{margin-bottom:1.6mm}
 .rcLibre{white-space:pre-wrap;overflow-wrap:anywhere}
+.rcMed .rcCom{margin-top:2.5mm}
 .rcMedS{font-size:8.5pt;line-height:1.25}
 .rcMedS div{margin-bottom:1mm}
 .rcPie{display:flex;justify-content:space-between;font-size:9.5pt;padding-bottom:6mm}
@@ -841,6 +842,9 @@ const RECETA_CSS = `
 .rcCorte{position:absolute;border:0 dashed #c4c4c4}
 `;
 function recetaItemHTML(it){
+  if(it.t==='x'){ // comentario opcional (diagnóstico / motivo): va al final de la receta
+    return '<div class="rcLibre rcCom"><b>Diagnóstico / Motivo:</b> ' + recEsc(it.d||'') + '</div>';
+  }
   if(it.t==='o'){ // no farmacológico: un único texto libre (pedido, certificado, etc.), respeta los saltos de línea
     return '<div class="rcLibre">' + recEsc(it.d||'') + '</div>';
   }
@@ -864,9 +868,9 @@ function recetaDatosHTML(r){
 function recetaAltoMM(items, charsPorLinea, lineaMM, gapMM){
   let h = 0;
   (items||[]).forEach(it=>{
-    if(it.t==='o'){ // texto libre: cuenta cada línea escrita y lo que se envuelve
-      const lineas = String(it.d||'').split('\n').reduce((n,l)=>n + Math.max(1, Math.ceil(l.length / charsPorLinea)), 0);
-      h += lineas * lineaMM + gapMM;
+    if(it.t==='o' || it.t==='x'){ // texto libre / comentario: cuenta cada línea escrita y lo que se envuelve
+      const lineas = String((it.t==='x' ? 'Diagnóstico / Motivo: ' : '') + (it.d||'')).split('\n').reduce((n,l)=>n + Math.max(1, Math.ceil(l.length / charsPorLinea)), 0);
+      h += lineas * lineaMM + gapMM + (it.t==='x' ? 1 : 0);
       return;
     }
     const d = Math.max(1, Math.ceil(String(it.d||'').length / charsPorLinea));
@@ -995,8 +999,9 @@ function recetaCantidadTexto(calc){
   return calc.n + (u ? ' ' + (calc.n===1 ? u[1] : u[2]) : '');
 }
 function recetaResumen(r){
-  const n = (r.items||[]).length;
-  const nombres = (r.items||[]).map(i=>i.d).filter(Boolean).join(', ');
+  const its = (r.items||[]).filter(i=>i.t!=='x');
+  const n = its.length;
+  const nombres = its.map(i=>i.d).filter(Boolean).join(', ');
   return nombres || (n + (n===1?' renglón':' renglones'));
 }
 
@@ -1010,6 +1015,7 @@ let recEditId = null;
 let recEditBase = null;
 let recCama = '';
 let recItems = [];
+let recComentario = '';
 let recFechas = [];
 function recHoy(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function recNuevoId(){ return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -1117,7 +1123,7 @@ function recEnfVistaPrevia(){
 /* ----- Nueva receta / edición (solo las propias) ----- */
 function recEnfResetForm(){
   recEditId = null; recEditBase = null;
-  recCama = ''; recItems = [{t:'m',d:'',p:'',c:''}]; recFechas = [recHoy()];
+  recCama = ''; recItems = [{t:'m',d:'',p:'',c:''}]; recFechas = [recHoy()]; recComentario = '';
 }
 function recEnfPacientes(){
   const col = new Intl.Collator('es',{numeric:true});
@@ -1167,7 +1173,7 @@ function recEnfRenderForm(){
     : `<div style="margin-bottom:10px;"><label style="font-size:13px; font-weight:700; display:block; margin-bottom:4px;">Fechas (se crea una receta por cada fecha)</label>
         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
           ${recFechas.map((f,i)=>`<span style="background:#E3F0F2; color:var(--teal-dark); border-radius:999px; padding:4px 6px 4px 12px; font-size:14px; font-weight:600;">${recFechaAR(f)} <button type="button" onclick="recEnfQuitarFecha(${i})" style="border:none; background:none; cursor:pointer; font-size:15px; color:var(--teal-dark);" aria-label="Quitar fecha">✕</button></span>`).join('')}
-          <input type="date" id="recEnfFechaNueva" style="${inp} width:auto;">
+          <input type="date" id="recEnfFechaNueva" onchange="if(this.value) recEnfAgregarFecha(this.value)" style="${inp} width:auto;">
           <button type="button" class="btn ghost" style="width:auto; padding:6px 12px; font-size:14px;" onclick="recEnfAgregarFecha()">+ Fecha</button>
         </div></div>`;
   el.innerHTML = `<div style="border:1px solid var(--line); border-radius:12px; padding:14px; background:#FAFBFB;">
@@ -1177,6 +1183,9 @@ function recEnfRenderForm(){
     <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
       <button type="button" class="btn ghost" style="width:auto; padding:7px 12px; font-size:14px;" onclick="recEnfAgregarItem('m')">+ Droga</button>
       <button type="button" class="btn ghost" style="width:auto; padding:7px 12px; font-size:14px;" onclick="recEnfAgregarItem('o')">+ No farmacológico</button>
+    </div>
+    <div style="margin-bottom:10px;"><label style="font-size:13px; font-weight:700; display:block; margin-bottom:4px;">Diagnóstico / Motivo <span style="font-weight:400; color:var(--ink-soft);">(opcional — si lo dejás vacío no sale en la receta)</span></label>
+      <textarea rows="2" oninput="recComentario=this.value" placeholder="Ej: Neumonía de la comunidad, tratamiento ambulatorio" style="${inp} resize:vertical;">${recEsc(recComentario)}</textarea>
     </div>
     ${fechas}
     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -1206,9 +1215,11 @@ function recEnfAgregarItem(t){
   recItems.push({t:t,d:'',p:'',c:''}); recEnfRenderForm();
 }
 function recEnfQuitarItem(i){ recItems.splice(i,1); if(!recItems.length) recItems.push({t:'m',d:'',p:'',c:''}); recEnfRenderForm(); }
-function recEnfAgregarFecha(){
-  const v = document.getElementById('recEnfFechaNueva').value;
+function recEnfAgregarFecha(v){
+  if(!v) v = document.getElementById('recEnfFechaNueva').value;
   if(!v){ recEnfFormMsg('Elegí una fecha primero.', true); return; }
+  const anio = Number(v.slice(0,4));
+  if(anio < 2000 || anio > 2100) return; // al tipear el año a mano pasa por años parciales: se ignoran
   if(!recFechas.includes(v)) recFechas.push(v);
   recFechas.sort();
   recEnfRenderForm();
@@ -1235,10 +1246,12 @@ async function recEnfGuardar(){
   }
   if(!items.length){ recEnfFormMsg('Cargá al menos un renglón.', true); return; }
   if(items.length>RECETA_MAX_RENGLONES){ recEnfFormMsg('Máximo '+RECETA_MAX_RENGLONES+' renglones por receta.', true); return; }
-  if(recetaModo(items, base.nombre)===2){ recEnfFormMsg('Esos renglones no entran en una sola receta. Dividilos en dos recetas.', true); return; }
+  const com = (recComentario||'').trim();
+  const itemsFinal = com ? items.concat([{t:'x', d:com}]) : items;
+  if(recetaModo(itemsFinal, base.nombre)===2){ recEnfFormMsg('Esos renglones no entran en una sola receta. Dividilos en dos recetas.', true); return; }
   if(!recFechas.length || !recFechas[0]){ recEnfFormMsg('Agregá al menos una fecha.', true); return; }
   if(items.some(it=>it.t!=='o' && !it.c) && !confirm('Hay renglones sin cantidad. ¿Guardar igual?')) return;
-  const recetas = recFechas.map(f=>({id: recEditId || recNuevoId(), dni:base.dni, nombre:base.nombre, cama:base.cama, fecha:f, items:items}));
+  const recetas = recFechas.map(f=>({id: recEditId || recNuevoId(), dni:base.dni, nombre:base.nombre, cama:base.cama, fecha:f, items:itemsFinal}));
   recEnfBusy = true; recEnfFormMsg('Guardando…');
   try{
     const json = await recEnfPost({recetaAccion:'guardar', recetas});
@@ -1255,7 +1268,9 @@ function recEnfEditar(id){
   if(!r || r.creadaPor!=='enfermeria') return;
   recEditId = id;
   recEditBase = {cama:r.cama, nombre:r.nombre, dni:r.dni};
-  recItems = JSON.parse(JSON.stringify(r.items||[])).map(it=>({t:it.t==='o'?'o':'m', d:it.d||'', p:it.p||'', c:it.c||'', cm:!!it.c}));
+  const xs = (r.items||[]).filter(it=>it.t==='x');
+  recComentario = xs.length ? (xs[0].d||'') : '';
+  recItems = JSON.parse(JSON.stringify((r.items||[]).filter(it=>it.t!=='x'))).map(it=>({t:it.t==='o'?'o':'m', d:it.d||'', p:it.p||'', c:it.c||'', cm:!!it.c}));
   if(!recItems.length) recItems = [{t:'m',d:'',p:'',c:''}];
   recFechas = [r.fecha];
   recFormAbierto = true;

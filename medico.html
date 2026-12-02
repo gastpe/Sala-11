@@ -5150,6 +5150,7 @@ const RECETA_CSS = `
 .rcMed{font-size:9.5pt;line-height:1.35;margin-top:2.5mm;padding-left:4mm}
 .rcMed div{margin-bottom:1.6mm}
 .rcLibre{white-space:pre-wrap;overflow-wrap:anywhere}
+.rcMed .rcCom{margin-top:2.5mm}
 .rcMedS{font-size:8.5pt;line-height:1.25}
 .rcMedS div{margin-bottom:1mm}
 .rcPie{display:flex;justify-content:space-between;font-size:9.5pt;padding-bottom:6mm}
@@ -5157,6 +5158,9 @@ const RECETA_CSS = `
 .rcCorte{position:absolute;border:0 dashed #c4c4c4}
 `;
 function recetaItemHTML(it){
+  if(it.t==='x'){ // comentario opcional (diagnóstico / motivo): va al final de la receta
+    return '<div class="rcLibre rcCom"><b>Diagnóstico / Motivo:</b> ' + recEsc(it.d||'') + '</div>';
+  }
   if(it.t==='o'){ // no farmacológico: un único texto libre (pedido, certificado, etc.), respeta los saltos de línea
     return '<div class="rcLibre">' + recEsc(it.d||'') + '</div>';
   }
@@ -5180,9 +5184,9 @@ function recetaDatosHTML(r){
 function recetaAltoMM(items, charsPorLinea, lineaMM, gapMM){
   let h = 0;
   (items||[]).forEach(it=>{
-    if(it.t==='o'){ // texto libre: cuenta cada línea escrita y lo que se envuelve
-      const lineas = String(it.d||'').split('\n').reduce((n,l)=>n + Math.max(1, Math.ceil(l.length / charsPorLinea)), 0);
-      h += lineas * lineaMM + gapMM;
+    if(it.t==='o' || it.t==='x'){ // texto libre / comentario: cuenta cada línea escrita y lo que se envuelve
+      const lineas = String((it.t==='x' ? 'Diagnóstico / Motivo: ' : '') + (it.d||'')).split('\n').reduce((n,l)=>n + Math.max(1, Math.ceil(l.length / charsPorLinea)), 0);
+      h += lineas * lineaMM + gapMM + (it.t==='x' ? 1 : 0);
       return;
     }
     const d = Math.max(1, Math.ceil(String(it.d||'').length / charsPorLinea));
@@ -5311,8 +5315,9 @@ function recetaCantidadTexto(calc){
   return calc.n + (u ? ' ' + (calc.n===1 ? u[1] : u[2]) : '');
 }
 function recetaResumen(r){
-  const n = (r.items||[]).length;
-  const nombres = (r.items||[]).map(i=>i.d).filter(Boolean).join(', ');
+  const its = (r.items||[]).filter(i=>i.t!=='x');
+  const n = its.length;
+  const nombres = its.map(i=>i.d).filter(Boolean).join(', ');
   return nombres || (n + (n===1?' renglón':' renglones'));
 }
 
@@ -5323,6 +5328,8 @@ let recetaEditBase = null;      // datos del paciente de la receta que se edita
 let recetaCama = '';
 let recetaItems = [];
 let recetaFechas = [];
+let recetaComentario = '';
+let recetaTraerTilde = new Set();
 let recetasBusy = false;
 let recSelMed = new Set();
 function recHoy(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
@@ -5341,7 +5348,7 @@ function recPacientes(){
 }
 function recetaResetForm(){
   recetaEditId = null; recetaEditBase = null;
-  recetaCama = ''; recetaItems = [{t:'m',d:'',p:'',c:''}]; recetaFechas = [recHoy()];
+  recetaCama = ''; recetaItems = [{t:'m',d:'',p:'',c:''}]; recetaFechas = [recHoy()]; recetaComentario = ''; recetaTraerTilde = new Set();
 }
 function openRecetas(){
   recetasInyectarCSS();
@@ -5426,17 +5433,19 @@ function renderRecetaForm(){
     : `<div class="field"><label>Fechas (se crea una receta por cada fecha)</label>
         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
           ${recetaFechas.map((f,i)=>`<span style="background:#E3F0F2; color:var(--teal-dark); border-radius:999px; padding:4px 6px 4px 12px; font-size:14px; font-weight:600;">${recFechaAR(f)} <button type="button" onclick="recetaQuitarFecha(${i})" style="border:none; background:none; cursor:pointer; font-size:15px; color:var(--teal-dark);" aria-label="Quitar fecha">✕</button></span>`).join('')}
-          <input type="date" id="recetaFechaNueva" style="${inp} width:auto;">
+          <input type="date" id="recetaFechaNueva" onchange="if(this.value) recetaAgregarFecha(this.value)" style="${inp} width:auto;">
           <button type="button" class="btn ghost" style="padding:6px 12px; font-size:14px;" onclick="recetaAgregarFecha()">+ Fecha</button>
         </div></div>`;
   el.innerHTML = `${recDrogasDatalist()}${pac}
+    ${editando ? '' : recetaTraerHTML()}
     <div class="field"><label>Renglones de la receta (máximo ${RECETA_MAX_RENGLONES})</label>${filas}
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <button type="button" class="btn ghost" style="padding:7px 12px; font-size:14px;" onclick="recetaAgregarItem('m')">+ Droga</button>
         <button type="button" class="btn ghost" style="padding:7px 12px; font-size:14px;" onclick="recetaAgregarItem('o')">+ No farmacológico</button>
-        ${editando ? '' : `<button type="button" class="btn ghost" style="padding:7px 12px; font-size:14px;" onclick="recetaTraerIndicaciones()">Traer de las indicaciones</button>`}
       </div>
-      <div id="recetaTraer"></div>
+    </div>
+    <div class="field"><label>Diagnóstico / Motivo <span style="font-weight:400; color:var(--ink-soft);">(opcional — si lo dejás vacío no sale en la receta)</span></label>
+      <textarea rows="2" oninput="recetaComentario=this.value" placeholder="Ej: Neumonía de la comunidad, tratamiento ambulatorio" style="${inp} resize:vertical;">${recEsc(recetaComentario)}</textarea>
     </div>
     ${fechas}
     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -5461,49 +5470,70 @@ function recetaAutoCant(i){
 }
 function recetaPosoChange(i,v){ recetaItems[i].p = v; recetaAutoCant(i); }
 function recetaCantChange(i,v){ recetaItems[i].c = v; recetaItems[i].cm = !!v.trim(); }
-function recetaSetCama(v){ recetaCama = v; renderRecetaForm(); }
+function recetaSetCama(v){ recetaCama = v; recetaTraerTilde = new Set(); renderRecetaForm(); }
 function recetaItemTipo(i,t){ recetaItems[i].t = t; if(t==='o'){ recetaItems[i].p=''; recetaItems[i].c=''; recetaItems[i].cm=false; } renderRecetaForm(); }
 function recetaAgregarItem(t){
   if(recetaItems.length>=RECETA_MAX_RENGLONES){ recetaMsg('Máximo '+RECETA_MAX_RENGLONES+' renglones por receta. Para más, creá otra receta.', true); return; }
   recetaItems.push({t:t,d:'',p:'',c:''}); renderRecetaForm();
 }
 function recetaQuitarItem(i){ recetaItems.splice(i,1); if(!recetaItems.length) recetaItems.push({t:'m',d:'',p:'',c:''}); renderRecetaForm(); }
-function recetaAgregarFecha(){
-  const v = document.getElementById('recetaFechaNueva').value;
+function recetaAgregarFecha(v){
+  if(!v) v = document.getElementById('recetaFechaNueva').value;
   if(!v){ recetaMsg('Elegí una fecha primero.', true); return; }
+  const anio = Number(v.slice(0,4));
+  if(anio < 2000 || anio > 2100) return; // al tipear el año a mano pasa por años parciales (0002, 0202…): se ignoran
   if(!recetaFechas.includes(v)) recetaFechas.push(v);
   recetaFechas.sort();
   renderRecetaForm();
 }
 function recetaQuitarFecha(i){ recetaFechas.splice(i,1); renderRecetaForm(); }
 let recetaTraerLista = [];
-function recetaTraerIndicaciones(){
-  const box = document.getElementById('recetaTraer');
-  if(!recetaCama || !beds[recetaCama]){ box.innerHTML = '<p class="sub-h" style="margin-top:8px;">Elegí primero el paciente.</p>'; return; }
+function recetaIndicacionesLista(){
+  const out = [];
+  if(!recetaCama || !beds[recetaCama] || !beds[recetaCama].patient) return out;
   const ind = beds[recetaCama].patient.indicaciones || {};
-  recetaTraerLista = [];
   INDICACIONES_CATEGORIAS.filter(c=>c.tipo==='lineas').forEach(c=>{
     (ind[c.key]||[]).forEach(l=>{
       if(!l || !l.droga) return;
       const n = (l.horarios||[]).length;
       const p = [l.dosis, l.via].filter(Boolean).join(' ') + (n ? ' — ' + n + (n===1?' vez':' veces') + ' por día' : '');
-      recetaTraerLista.push({cat:c.label.replace(/^\d+\.\s*/,''), d:l.droga, p:p});
+      out.push({cat:c.label.replace(/^\d+\.\s*/,''), d:l.droga, p:p});
     });
   });
-  if(!recetaTraerLista.length){ box.innerHTML = '<p class="sub-h" style="margin-top:8px;">Este paciente no tiene drogas cargadas en las indicaciones.</p>'; return; }
-  box.innerHTML = `<div style="border:1px dashed var(--line); border-radius:8px; padding:8px 10px; margin-top:8px;">
-    ${recetaTraerLista.map((x,i)=>`<label style="display:flex; gap:8px; align-items:flex-start; font-size:14px; padding:3px 0;"><input type="checkbox" class="recTraerChk" value="${i}"><span><b>${recEsc(x.d)}</b> <span style="color:var(--ink-soft);">${recEsc(x.p)} · ${recEsc(x.cat)}</span></span></label>`).join('')}
-    <button type="button" class="btn" style="padding:6px 14px; font-size:14px; margin-top:6px;" onclick="recetaTraerAgregar()">Agregar las tildadas</button></div>`;
+  return out;
+}
+function recetaYaAgregada(x){ return recetaItems.some(it=>it.t!=='o' && (it.d||'').trim()===x.d); }
+// Cuadro "Indicaciones de [paciente]": aparece solo al elegir paciente (y si tiene drogas cargadas)
+function recetaTraerHTML(){
+  recetaTraerLista = recetaIndicacionesLista();
+  if(!recetaTraerLista.length) return '';
+  const nombre = beds[recetaCama].patient.nombre || '';
+  const filas = recetaTraerLista.map((x,i)=>{
+    const ya = recetaYaAgregada(x);
+    return `<label style="display:flex; gap:8px; align-items:flex-start; font-size:14px; padding:4px 0; ${ya?'opacity:.55;':''}"><input type="checkbox" ${ya?'disabled':''} ${!ya && recetaTraerTilde.has(i)?'checked':''} onchange="recetaTraerToggle(${i},this.checked)" style="margin-top:3px;"><span><b>${recEsc(x.d)}</b> <span style="color:var(--ink-soft);">${recEsc(x.p)} · ${recEsc(x.cat)}</span>${ya?' <b style="color:var(--teal-dark);">✓ ya está en la receta</b>':''}</span></label>`;
+  }).join('');
+  return `<div class="field" id="recetaTraer"><label>Indicaciones de ${recEsc(nombre)} <span style="font-weight:400; color:var(--ink-soft);">(tildá las que querés recetar)</span></label>
+    <div style="border:1px solid var(--line); background:#F6FAFA; border-radius:8px; padding:6px 10px;">${filas}
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+        <button type="button" class="btn ghost" style="padding:6px 12px; font-size:14px;" onclick="recetaTraerTodas()">Marcar todas</button>
+        <button type="button" class="btn" style="padding:6px 14px; font-size:14px;" onclick="recetaTraerAgregar()">Agregar al recetario</button>
+      </div></div></div>`;
+}
+function recetaTraerToggle(i,on){ if(on) recetaTraerTilde.add(i); else recetaTraerTilde.delete(i); }
+function recetaTraerTodas(){
+  recetaTraerLista.forEach((x,i)=>{ if(!recetaYaAgregada(x)) recetaTraerTilde.add(i); });
+  renderRecetaForm();
 }
 function recetaTraerAgregar(){
-  const marcadas = [...document.querySelectorAll('.recTraerChk:checked')].map(el=>recetaTraerLista[Number(el.value)]);
-  if(!marcadas.length) return;
+  const marcadas = [...recetaTraerTilde].sort((a,b)=>a-b).map(i=>recetaTraerLista[i]).filter(x=>x && !recetaYaAgregada(x));
+  if(!marcadas.length){ recetaMsg('Tildá al menos una indicación.', true); return; }
   if(recetaItems.length===1 && !recetaItems[0].d && !recetaItems[0].p && !recetaItems[0].c) recetaItems = [];
   let omitidas = 0;
   marcadas.forEach(x=>{
     if(recetaItems.length>=RECETA_MAX_RENGLONES){ omitidas++; return; }
     recetaItems.push({t:'m', d:x.d, p:x.p, c:recetaCantidadTexto(recetaCalcPorDia(x.p)), cm:false});
   });
+  recetaTraerTilde = new Set();
   renderRecetaForm();
   if(omitidas) recetaMsg('Entran '+RECETA_MAX_RENGLONES+' renglones por receta: quedaron '+omitidas+' sin agregar.', true);
 }
@@ -5518,10 +5548,12 @@ async function recetaGuardar(){
   }
   if(!items.length){ recetaMsg('Cargá al menos un renglón.', true); return; }
   if(items.length>RECETA_MAX_RENGLONES){ recetaMsg('Máximo '+RECETA_MAX_RENGLONES+' renglones por receta.', true); return; }
-  if(recetaModo(items, base.nombre)===2){ recetaMsg('Esos renglones no entran en una sola receta. Dividilos en dos recetas.', true); return; }
+  const com = (recetaComentario||'').trim();
+  const itemsFinal = com ? items.concat([{t:'x', d:com}]) : items; // el comentario viaja como último ítem (no hace falta tocar el Apps Script)
+  if(recetaModo(itemsFinal, base.nombre)===2){ recetaMsg('Esos renglones no entran en una sola receta. Dividilos en dos recetas.', true); return; }
   if(!recetaFechas.length || !recetaFechas[0]){ recetaMsg('Agregá al menos una fecha.', true); return; }
   if(items.some(it=>it.t!=='o' && !it.c) && !confirm('Hay renglones sin cantidad. ¿Guardar igual?')) return;
-  const recetas = recetaFechas.map(f=>({id: recetaEditId || recId(), dni:base.dni, nombre:base.nombre, cama:base.cama, fecha:f, items:items}));
+  const recetas = recetaFechas.map(f=>({id: recetaEditId || recId(), dni:base.dni, nombre:base.nombre, cama:base.cama, fecha:f, items:itemsFinal}));
   recetasBusy = true; recetaMsg('Guardando…');
   try{
     await recetasPost({recetaAccion:'guardar', recetas});
@@ -5539,7 +5571,9 @@ function recetaEditar(id){
   if(!r) return;
   recetaEditId = id;
   recetaEditBase = {cama:r.cama, nombre:r.nombre, dni:r.dni};
-  recetaItems = JSON.parse(JSON.stringify(r.items||[])).map(it=>({t:it.t==='o'?'o':'m', d:it.d||'', p:it.p||'', c:it.c||'', cm:!!it.c}));
+  const xs = (r.items||[]).filter(it=>it.t==='x');
+  recetaComentario = xs.length ? (xs[0].d||'') : '';
+  recetaItems = JSON.parse(JSON.stringify((r.items||[]).filter(it=>it.t!=='x'))).map(it=>({t:it.t==='o'?'o':'m', d:it.d||'', p:it.p||'', c:it.c||'', cm:!!it.c}));
   if(!recetaItems.length) recetaItems = [{t:'m',d:'',p:'',c:''}];
   recetaFechas = [r.fecha];
   renderRecetaForm();
